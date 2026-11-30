@@ -1018,3 +1018,14 @@ modelo actual. No se modificó ni seleccionó un nuevo modelo, y el holdout
 imagen se regeneró e inspeccionó. Las dos funciones unitarias se ejecutaron
 directamente y pasaron. `pytest` no está instalado en el entorno, por lo que no
 se ejecutó la suite bajo ese runner. Sin commit ni push.
+
+## Evaluación temporal del modelo de pronóstico de ventas — Fase 4
+
+Se añadió `docs/aprendiendo/aprendiendo-evaluacion-modelo-forecast.md`, guía en
+lenguaje sencillo sobre validación temporal, MAE/RMSE, curva de aprendizaje,
+resultados, propuesta de regularización y límites. Se indican bibliotecas y
+comandos para reproducir el análisis. La guía refleja que `pytest` no está
+disponible en el entorno: las dos funciones de prueba se ejecutaron
+directamente y pasaron, aunque la suite con el runner queda pendiente. Se
+contrastó la guía con el informe, el código y la documentación de `data/`.
+Fase 4 completada localmente; sin commit ni push.
