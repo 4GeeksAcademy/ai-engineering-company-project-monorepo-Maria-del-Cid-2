@@ -999,3 +999,33 @@ la comparaciÃ³n de URL SQLite del test de infraestructura para que sea
 independiente de la serializaciÃ³n de Windows. `git diff --check` OK. MigraciÃ³n
 comprobada solo sobre SQLite efÃ­mero con esquema legado; no se tocÃ³ ninguna
 base real. Sin commits ni push.
+
+## Evaluación temporal del modelo de pronóstico de ventas — Fase 3
+
+Se generó `data/eval/forecast_learning_curve.png` con MAE y RMSE de entrenamiento,
+validación de un paso y validación recursiva, en cinco folds expansivos anuales
+(2019–2023). El informe `data/eval/evaluation_report.md` clasifica los resultados
+como señal de sobreajuste/generalización insuficiente, con cautela por diferencias
+temporales y porque entrenamiento es error dentro de muestra. RMSE: entrenamiento
+18.169 ± 3.489 USD; validación de un paso 60.600 ± 13.198 USD; recursivo
+62.472 ± 13.174 USD. La recursión añadió 1.872 USD de RMSE medio (~4,2% de la
+brecha total); el resto no puede atribuirse solo a sobreajuste.
+
+La acción propuesta para investigar es comparar, en los mismos folds, un
+Random Forest regularizado (`max_depth=3`, `min_samples_leaf=4`) contra el
+modelo actual. No se modificó ni seleccionó un nuevo modelo, y el holdout
+2024–2025 se mantuvo reservado. La comparación de errores fue ejecutada; la
+imagen se regeneró e inspeccionó. Las dos funciones unitarias se ejecutaron
+directamente y pasaron. `pytest` no está instalado en el entorno, por lo que no
+se ejecutó la suite bajo ese runner. Sin commit ni push.
+
+## Evaluación temporal del modelo de pronóstico de ventas — Fase 4
+
+Se añadió `docs/aprendiendo/aprendiendo-evaluacion-modelo-forecast.md`, guía en
+lenguaje sencillo sobre validación temporal, MAE/RMSE, curva de aprendizaje,
+resultados, propuesta de regularización y límites. Se indican bibliotecas y
+comandos para reproducir el análisis. La guía refleja que `pytest` no está
+disponible en el entorno: las dos funciones de prueba se ejecutaron
+directamente y pasaron, aunque la suite con el runner queda pendiente. Se
+contrastó la guía con el informe, el código y la documentación de `data/`.
+Fase 4 completada localmente; sin commit ni push.
