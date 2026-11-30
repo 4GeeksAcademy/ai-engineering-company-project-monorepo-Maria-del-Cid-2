@@ -119,6 +119,19 @@ def evaluate_one_fold(
         validation["revenue_usd"].to_numpy(dtype=float),
         np.asarray(validation_predictions, dtype=float),
     )
+    # A rolling one-step forecast may use each previous validation actual once
+    # it has been observed. This keeps the model and target months fixed while
+    # separating recursive error accumulation from the generalization gap.
+    observed_history = train["revenue_usd"].astype(float).tolist()
+    one_step_predictions: list[float] = []
+    for month, actual in zip(validation["month"], validation["revenue_usd"]):
+        row = make_recursive_features(month, observed_history, len(observed_history)).loc[:, FEATURE_COLUMNS]
+        one_step_predictions.append(float(model.predict(row)[0]))
+        observed_history.append(float(actual))
+    one_step_mae, one_step_rmse = _regression_errors(
+        validation["revenue_usd"].to_numpy(dtype=float),
+        np.asarray(one_step_predictions, dtype=float),
+    )
     return {
         "fold": fold_number,
         "training_start": train["month"].iloc[0].date().isoformat(),
@@ -132,8 +145,11 @@ def evaluate_one_fold(
         "train_rmse_usd": train_rmse,
         "validation_mae_usd": validation_mae,
         "validation_rmse_usd": validation_rmse,
+        "validation_one_step_mae_usd": one_step_mae,
+        "validation_one_step_rmse_usd": one_step_rmse,
         "validation_actual_usd": validation["revenue_usd"].astype(float).tolist(),
         "validation_predicted_usd": validation_predictions,
+        "validation_one_step_predicted_usd": one_step_predictions,
     }
 
 
@@ -160,6 +176,8 @@ def evaluate_temporal_cv(data_path: str = str(DEFAULT_DATA_PATH)) -> dict[str, A
         "train_rmse_usd",
         "validation_mae_usd",
         "validation_rmse_usd",
+        "validation_one_step_mae_usd",
+        "validation_one_step_rmse_usd",
     )
     summary = {
         metric: {
@@ -176,6 +194,23 @@ def evaluate_temporal_cv(data_path: str = str(DEFAULT_DATA_PATH)) -> dict[str, A
         "holdout_period_excluded": {"start": "2024-01-01", "end": "2025-12-01"},
         "folds": rows,
         "summary": summary,
+        "gap_decomposition": {
+            "rmse_train_to_validation_one_step_usd": summary["validation_one_step_rmse_usd"]["mean"]
+            - summary["train_rmse_usd"]["mean"],
+            "rmse_validation_recursion_increase_usd": summary["validation_rmse_usd"]["mean"]
+            - summary["validation_one_step_rmse_usd"]["mean"],
+            "rmse_total_train_to_recursive_validation_usd": summary["validation_rmse_usd"]["mean"]
+            - summary["train_rmse_usd"]["mean"],
+            "mae_train_to_validation_one_step_usd": summary["validation_one_step_mae_usd"]["mean"]
+            - summary["train_mae_usd"]["mean"],
+            "mae_validation_recursion_increase_usd": summary["validation_mae_usd"]["mean"]
+            - summary["validation_one_step_mae_usd"]["mean"],
+            "interpretation": (
+                "The validation recursion increase is the same-fold difference between 12-month "
+                "recursive and rolling one-step errors. The remaining train-to-one-step gap "
+                "combines in-sample optimism/possible overfitting with temporal differences."
+            ),
+        },
     }
 
 
