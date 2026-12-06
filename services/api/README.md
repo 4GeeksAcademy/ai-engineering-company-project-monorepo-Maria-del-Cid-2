@@ -29,11 +29,25 @@ Set-Location services/api
 uv run --env-file ..\..\.env python -m app.knowledge_base
 ```
 
-La configuración lee `LLM_API_KEY`, `LLM_BASE_URL` y
-`EMBEDDING_MODEL` del entorno. `GENERATION_MODEL` se mantiene separado y no se
-usa para crear embeddings. El indexador reutiliza fragmentos sin cambios,
-actualiza los modificados y elimina los obsoletos; no hace llamadas al modelo
-si nada ha cambiado. No imprimas ni compartas los valores de `.env`.
+La configuración lee `LLM_API_KEY`, `LLM_BASE_URL`, `EMBEDDING_MODEL` y
+`GENERATION_MODEL` del entorno. Los modelos de embeddings y generación se
+mantienen separados. El indexador reutiliza fragmentos sin cambios, actualiza
+los modificados y elimina los obsoletos; no hace llamadas al modelo si nada ha
+cambiado. No imprimas ni compartas los valores de `.env`.
+
+### Pipeline de recuperación y generación — Fase 2
+
+`app.knowledge_base.retrieve()` consulta `nexova_knowledge` y devuelve como
+máximo tres fragmentos con puntuación coseno de al menos `0.4`. Ese umbral es
+provisional: se calibró con tres preguntas respondibles y una pregunta sin
+respuesta en las fuentes; la evaluación de Recall@3 de la Fase 6 deberá medirlo
+con un conjunto más amplio.
+
+`app.knowledge_base.generate_answer()` usa exclusivamente esos fragmentos y el
+`GENERATION_MODEL`. Si no hay contexto suficiente, también llama al modelo para
+que indique esa limitación, sin devolver directamente resultados de Qdrant.
+`app.knowledge_base.query()` coordina recuperación y generación. El endpoint
+FastAPI aún no está implementado; corresponde a la Fase 3.
 
 ## Pipeline de reporting de inventario
 

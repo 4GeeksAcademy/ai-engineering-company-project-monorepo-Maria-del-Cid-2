@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from qdrant_client.models import Distance
 
-from app.knowledge_base import documents, embedding, indexing
+from app.knowledge_base import documents, embedding, generation, indexing, pipeline, retrieval
 from app.knowledge_base.documents import KnowledgeChunk
 
 
@@ -145,3 +145,154 @@ def test_setup_is_idempotent_updates_changed_sources_and_removes_stale_points(
     assert indexing.setup() == 2
     assert len(client.points) == 2
     assert len(embedded_texts) == 3
+
+
+class FakeQueryClient:
+    def __init__(self, points):
+        self.points = points
+        self.request = None
+        self.closed = False
+
+    def query_points(self, **kwargs):
+        self.request = kwargs
+        return SimpleNamespace(points=self.points)
+
+    def close(self):
+        self.closed = True
+
+
+def test_retrieve_embeds_question_and_filters_by_score(monkeypatch):
+    points = [
+        SimpleNamespace(
+            id="relevant",
+            score=0.55,
+            payload={
+                "source_document": "pricing.md",
+                "section": "Tarifa estándar",
+                "text": "La tarifa estándar es el 22%.",
+            },
+        ),
+        SimpleNamespace(
+            id="below-threshold",
+            score=0.39,
+            payload={
+                "source_document": "pricing.md",
+                "section": "Tarifa mensual",
+                "text": "La tarifa mensual es de 1.800 a 2.400 USD.",
+            },
+        ),
+    ]
+    client = FakeQueryClient(points)
+    monkeypatch.setattr(retrieval, "embed", lambda _: [0.1] * 1024)
+    monkeypatch.setattr(retrieval, "get_qdrant_client", lambda: client)
+
+    chunks = retrieval.retrieve("¿Cuál es la tarifa estándar?")
+
+    assert [chunk.point_id for chunk in chunks] == ["relevant"]
+    assert client.request["collection_name"] == indexing.COLLECTION_NAME
+    assert client.request["limit"] == retrieval.MAX_CHUNKS
+    assert client.request["score_threshold"] == retrieval.MIN_SCORE
+    assert client.closed
+
+
+def test_generate_answer_uses_generation_model_and_only_supplied_context(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("EMBEDDING_MODEL", "provider/embedding-model")
+    monkeypatch.setenv("GENERATION_MODEL", "provider/generation-model")
+    request = {}
+
+    def create_completion(**kwargs):
+        request.update(kwargs)
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="La tarifa estándar es del 22%.")
+                )
+            ]
+        )
+
+    client = SimpleNamespace(
+        chat=SimpleNamespace(
+            completions=SimpleNamespace(create=create_completion)
+        )
+    )
+    monkeypatch.setattr(generation, "get_openai_client", lambda: client)
+    context = [
+        KnowledgeChunk(
+            point_id="pricing",
+            source_document="pricing.md",
+            section="Tarifa estándar",
+            text="La tarifa estándar es el 22% del salario anual bruto.",
+        )
+    ]
+
+    answer = generation.generate_answer("¿Cuál es la tarifa?", context)
+
+    assert answer == "La tarifa estándar es del 22%."
+    assert request["model"] == "provider/generation-model"
+    assert "22% del salario anual bruto" in request["messages"][1]["content"]
+    assert "conocimiento externo" in request["messages"][0]["content"]
+    assert "No inventes precios" in request["messages"][0]["content"]
+
+
+def test_generate_answer_calls_model_when_context_is_insufficient(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("EMBEDDING_MODEL", "provider/embedding-model")
+    monkeypatch.setenv("GENERATION_MODEL", "provider/generation-model")
+    requests = []
+
+    def create_completion(**kwargs):
+        requests.append(kwargs)
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="No encuentro información suficiente en las fuentes."
+                    )
+                )
+            ]
+        )
+
+    client = SimpleNamespace(
+        chat=SimpleNamespace(
+            completions=SimpleNamespace(create=create_completion)
+        )
+    )
+    monkeypatch.setattr(generation, "get_openai_client", lambda: client)
+
+    answer = generation.generate_answer("¿Cuál es el horario de Miami?", [])
+
+    assert answer == "No encuentro información suficiente en las fuentes."
+    assert len(requests) == 1
+    assert "No se recuperaron fragmentos" in requests[0]["messages"][1]["content"]
+
+
+def test_query_returns_generated_answer_not_retrieved_chunks(monkeypatch):
+    chunks = [
+        KnowledgeChunk(
+            point_id="pricing",
+            source_document="pricing.md",
+            section="Tarifa estándar",
+            text="La tarifa estándar es el 22%.",
+        )
+    ]
+    calls = []
+
+    def fake_retrieve(question):
+        calls.append(("retrieve", question))
+        return chunks
+
+    def fake_generate_answer(question, context_chunks):
+        calls.append(("generate", question, context_chunks))
+        return "La tarifa estándar es del 22%."
+
+    monkeypatch.setattr(pipeline, "retrieve", fake_retrieve)
+    monkeypatch.setattr(pipeline, "generate_answer", fake_generate_answer)
+
+    answer = pipeline.query("¿Cuál es la tarifa?")
+
+    assert answer == "La tarifa estándar es del 22%."
+    assert calls == [
+        ("retrieve", "¿Cuál es la tarifa?"),
+        ("generate", "¿Cuál es la tarifa?", chunks),
+    ]

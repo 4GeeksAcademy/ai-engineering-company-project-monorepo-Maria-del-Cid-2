@@ -51,24 +51,37 @@ incluyas en Git.
 
 ## Validación automatizada
 
-Las pruebas focalizadas usan un cliente Qdrant falso y un embedding simulado.
-Comprueban la cobertura de las cuatro fuentes, la separación entre el modelo de
-embeddings y el de generación, la dimensión, el payload exacto, la idempotencia
-y la eliminación de fragmentos obsoletos. No consumen créditos ni requieren
-conexión real a Qdrant o al proveedor de modelos.
+Las pruebas focalizadas usan un cliente Qdrant falso y embeddings/generación
+simulados. Comprueban la cobertura de las cuatro fuentes, el filtrado por
+puntuación, la separación entre recuperación y generación, el uso del modelo de
+generación, la idempotencia y el tratamiento del contexto insuficiente. No
+consumen créditos ni requieren conexión real a Qdrant o al proveedor de modelos.
 
 La sintaxis de los siete archivos Python pasó y la validación aislada del parser
-produjo 14 fragmentos a partir de las cuatro fuentes. No se pudo ejecutar pytest:
-la política de la organización bloqueó el intérprete de `services/api/.venv`, y
-los intérpretes alternativos disponibles no tienen `qdrant-client` ni `openai`.
-La suite y la indexación real quedan pendientes. La indexación debe ejecutarse
-localmente con el `.env` confidencial y Qdrant en marcha.
+produjo 14 fragmentos a partir de las cuatro fuentes. La usuaria ejecutó el
+indexador y confirmó que informó 14 fragmentos en `nexova_knowledge`. La prueba
+focalizada se ejecutó con `uv run --directory services\api --group dev pytest
+..\..\tests\pipelines\test_rag.py -q`: **8 passed**. No se leyó el `.env`.
+
+## Fase 2: recuperación y generación
+
+`retrieve()` consulta Qdrant usando el embedding de la pregunta y filtra por
+puntuación mínima. La calibración inicial usó tres preguntas con información en
+las fuentes y una pregunta sin respuesta: el menor primer resultado pertinente
+fue `0.461` y el mayor resultado para la pregunta sin respuesta fue `0.194`.
+Se fijó provisionalmente `min_score=0.4` y un máximo de tres fragmentos, en línea
+con la métrica Recall@3 prevista para la Fase 6. Estos valores deben revisarse
+con el conjunto de evaluación antes de considerarlos definitivos.
+
+`generate_answer()` usa únicamente los fragmentos recuperados y llama siempre
+al modelo de generación, incluso si no hay contexto suficiente. En ese caso,
+debe indicar la limitación en lugar de completar con conocimiento externo o
+inventar condiciones comerciales. `query()` coordina estas dos funciones.
 
 ## Siguientes fases
 
-- Fase 2: recuperación semántica y umbral de relevancia.
-- Fase 3: endpoint de consulta y respuesta con el modelo de generación.
-- Fase 4: políticas comerciales y límites de respuesta.
-- Fase 5: interfaz SDR.
-- Fase 6: conjunto de evaluación.
-- Fase 7: validación final y documentación del sistema completo.
+- Fase 3: endpoint FastAPI `POST /knowledge/query`.
+- Fase 4: interfaz mínima de consulta en el backoffice existente.
+- Fase 5: completar y ejecutar las pruebas unitarias del pipeline.
+- Fase 6: evaluar el retrieval con al menos ocho preguntas y medir Recall@3.
+- Fase 7: documentar el diseño técnico completo en `docs/rag/rag-design.md`.

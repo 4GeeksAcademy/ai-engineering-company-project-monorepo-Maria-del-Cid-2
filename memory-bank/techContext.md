@@ -648,5 +648,15 @@ considerarse realizado ni necesario para esta fase.
   `qdrant-client` y `openai`.
 - La sintaxis y el parser se validaron (cuatro fuentes, 14 fragmentos); la
   usuaria confirmó que la indexación real terminó con 14 puntos en Qdrant.
-  Pytest sigue pendiente por la restricción organizativa sobre el intérprete
-  del entorno; el agente no leyó `.env`.
+  La prueba focalizada `tests/pipelines/test_rag.py` pasó con **8 tests**; el
+  agente no leyó `.env`.
+- Fase 2 añade `retrieve()`, `generate_answer()` y `query()` en módulos
+  separados. La recuperación filtra por `min_score=0.4` y limita a tres
+  fragmentos; son valores provisionales basados en una calibración inicial de
+  tres preguntas respondibles y una sin respuesta en las fuentes. Fase 6 debe
+  medir Recall@3 con al menos ocho preguntas antes de considerar definitivo el
+  umbral.
+- `generate_answer()` usa `GENERATION_MODEL`, se limita al contexto recuperado
+  y llama al modelo incluso cuando ese contexto es insuficiente. No se creó el
+  endpoint FastAPI ni se registró un router; eso queda para Fase 3. Las pruebas
+  simuladas de Fase 2 pasan junto con la suite focalizada: **8 passed**.

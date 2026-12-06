@@ -1,6 +1,6 @@
 # Progress â€” Nexova
 
-### Base de conocimiento SDR - Fase 1 (completada; pytest pendiente)
+### Base de conocimiento SDR - Fase 1 (completada; pruebas focalizadas pasan)
 
 - Implementados el parser semantico, `embed()` con `EMBEDDING_MODEL` y el
   `setup()` idempotente para la coleccion `nexova_knowledge` (1024 dimensiones,
@@ -10,12 +10,24 @@
   Python pasó.
 - La usuaria ejecuto la indexacion local y confirmo 14 fragmentos en
   `nexova_knowledge`. El agente no leyo el `.env`.
-- Pytest sigue pendiente: la politica organizativa denego el interprete de
-  `services/api/.venv` y los interpretes alternativos no tienen
-  `qdrant-client`/`openai`.
+- Pruebas focalizadas: `uv run --directory services\api --group dev pytest
+  ..\..\tests\pipelines\test_rag.py -q` -> **8 passed**.
 - Documentacion añadida en `docs/aprendiendo/aprendiendo-RAG-SDR-fase-1.md` y
   `services/api/README.md`. Las fuentes son
   `docs/company/knowledge-base/*.md`.
+
+### Base de conocimiento SDR - Fase 2 (implementada; pruebas focalizadas pasan)
+
+- Añadidos `retrieve()`, `generate_answer()` y `query()` en módulos separados.
+- `retrieve()` limita la búsqueda a tres fragmentos y aplica `min_score=0.4`.
+  La calibración inicial comparó tres preguntas respondibles con una pregunta
+  sin respuesta en las fuentes; la Fase 6 deberá evaluar y ajustar el umbral.
+- `generate_answer()` usa `GENERATION_MODEL` y solo recibe el contexto
+  recuperado. Ante contexto insuficiente, llama igualmente al modelo para que
+  indique la limitación; no devuelve resultados crudos de Qdrant.
+- Añadidas y ejecutadas pruebas simuladas para filtrado, separación de modelos,
+  contexto y orquestación: **8 passed** en `tests/pipelines/test_rag.py`.
+- No se ha creado ni registrado el endpoint FastAPI; corresponde a la Fase 3.
 
 ### Qdrant local
 
