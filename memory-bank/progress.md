@@ -29,6 +29,17 @@
   contexto y orquestación: **8 passed** en `tests/pipelines/test_rag.py`.
 - No se ha creado ni registrado el endpoint FastAPI; corresponde a la Fase 3.
 
+### Base de conocimiento SDR - Fase 3 (implementada; pruebas focalizadas pasan)
+
+- Añadido `POST /api/knowledge/query`, protegido con el JWT existente y con
+  contrato limitado a `question` en la petición y `answer` en la respuesta.
+- El router llama a `query()` y no contiene lógica de recuperación o generación.
+- Las pruebas focalizadas del pipeline y del endpoint pasaron: **12 passed**
+  (resultado ejecutado y confirmado por la usuaria).
+- La imagen Docker instala `qdrant-client` y `openai` explícitamente porque el
+  snapshot `requirements.txt` no los incluye y el router importa el paquete RAG.
+- No se ha iniciado la Fase 4 ni se ha hecho commit o push.
+
 ### Qdrant local
 
 - Added Qdrant to the root Compose configuration with localhost-only REST/gRPC

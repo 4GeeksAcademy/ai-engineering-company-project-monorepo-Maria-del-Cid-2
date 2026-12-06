@@ -42,6 +42,7 @@ from .auth.routers.profiles_router import router as profiles_router
 from .telemetry.emitter import emit_event
 from .telemetry.router import router as telemetry_router
 from .reporting.router import router as reporting_router
+from .knowledge_base.router import router as knowledge_base_router
 
 _DEFAULT_CORS_ORIGINS = ("http://localhost:3000",)
 logger = logging.getLogger(__name__)
@@ -130,6 +131,7 @@ app.include_router(profiles_router)
 app.include_router(incident_manager_router)
 app.include_router(telemetry_router)
 app.include_router(reporting_router)
+app.include_router(knowledge_base_router)
 MAX_INCIDENT_UPLOAD_BYTES = int(os.getenv("INCIDENT_ANALYSIS_MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 INCIDENT_UPLOAD_RETENTION_SECONDS = int(os.getenv("INCIDENT_ANALYSIS_UPLOAD_RETENTION_SECONDS", "86400"))
 

@@ -46,8 +46,14 @@ con un conjunto más amplio.
 `app.knowledge_base.generate_answer()` usa exclusivamente esos fragmentos y el
 `GENERATION_MODEL`. Si no hay contexto suficiente, también llama al modelo para
 que indique esa limitación, sin devolver directamente resultados de Qdrant.
-`app.knowledge_base.query()` coordina recuperación y generación. El endpoint
-FastAPI aún no está implementado; corresponde a la Fase 3.
+`app.knowledge_base.query()` coordina recuperación y generación.
+
+### Endpoint de consulta — Fase 3
+
+El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
+`{"question": "..."}` y devuelve únicamente `{"answer": "..."}`. El router
+delegará la lógica en `app.knowledge_base.query()`; no expone fragmentos,
+payloads, puntuaciones ni resultados de Qdrant.
 
 ## Pipeline de reporting de inventario
 

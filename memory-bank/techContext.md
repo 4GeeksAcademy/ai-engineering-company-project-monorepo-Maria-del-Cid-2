@@ -641,11 +641,12 @@ considerarse realizado ni necesario para esta fase.
   `QDRANT_URL=http://qdrant:6333` al backend. Se invoca con
   `uv run --env-file ..\..\.env python -m app.knowledge_base` desde
   `services/api`.
-- No se añadió todavía un router ni se registró el paquete en `app/main.py`.
-  Antes de integrarlo al backend, actualizar de forma coherente
-  `services/api/requirements.txt` o el flujo de instalación del Dockerfile:
-  actualmente el contenedor instala desde `requirements.txt`, donde faltan
-  `qdrant-client` y `openai`.
+- `POST /api/knowledge/query` está registrado desde `app/main.py`; su router
+  exige el JWT existente y responde únicamente con `answer`. La lógica delega
+  en `query()` y no se duplica en la capa HTTP.
+- El snapshot `services/api/requirements.txt` no incluye `qdrant-client` ni
+  `openai`; `services/Dockerfile` los instala explícitamente junto con Celery y
+  Flower para que la importación de la API funcione en el contenedor.
 - La sintaxis y el parser se validaron (cuatro fuentes, 14 fragmentos); la
   usuaria confirmó que la indexación real terminó con 14 puntos en Qdrant.
   La prueba focalizada `tests/pipelines/test_rag.py` pasó con **8 tests**; el
@@ -657,6 +658,9 @@ considerarse realizado ni necesario para esta fase.
   medir Recall@3 con al menos ocho preguntas antes de considerar definitivo el
   umbral.
 - `generate_answer()` usa `GENERATION_MODEL`, se limita al contexto recuperado
-  y llama al modelo incluso cuando ese contexto es insuficiente. No se creó el
-  endpoint FastAPI ni se registró un router; eso queda para Fase 3. Las pruebas
-  simuladas de Fase 2 pasan junto con la suite focalizada: **8 passed**.
+  y llama al modelo incluso cuando ese contexto es insuficiente. La prueba
+  focalizada de Fase 2 pasó junto con la suite: **8 passed**.
+- Fase 3 registra `POST /api/knowledge/query`, protegido mediante
+  `get_current_user`. Los modelos HTTP contienen únicamente `question` y
+  `answer`; las pruebas focalizadas de pipeline y API pasaron (**12 passed**,
+  según resultado confirmado por la usuaria).

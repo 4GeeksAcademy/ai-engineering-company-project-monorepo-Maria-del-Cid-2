@@ -80,7 +80,8 @@ inventar condiciones comerciales. `query()` coordina estas dos funciones.
 
 ## Siguientes fases
 
-- Fase 3: endpoint FastAPI `POST /knowledge/query`.
+- Fase 3: endpoint FastAPI protegido por JWT, `POST /api/knowledge/query`,
+  con petición `{"question": "..."}` y respuesta `{"answer": "..."}`.
 - Fase 4: interfaz mínima de consulta en el backoffice existente.
 - Fase 5: completar y ejecutar las pruebas unitarias del pipeline.
 - Fase 6: evaluar el retrieval con al menos ocho preguntas y medir Recall@3.
