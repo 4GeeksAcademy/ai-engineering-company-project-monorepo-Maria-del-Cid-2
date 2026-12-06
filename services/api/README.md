@@ -13,6 +13,28 @@ python -m pip install -e .
 uvicorn app.main:app --reload
 ```
 
+## Base de conocimiento SDR — Fase 1
+
+La indexación lee todos los Markdown de `docs/company/knowledge-base/`, los
+divide por títulos, párrafos y elementos de lista, y guarda cada fragmento en
+la colección `nexova_knowledge` de Qdrant. El payload contiene únicamente
+`source_document`, `section` y `text`. La colección usa vectores de 1024
+dimensiones y distancia coseno.
+
+Desde la raíz del repositorio, inicia Qdrant y ejecuta el indexador local:
+
+```powershell
+docker compose up -d qdrant
+Set-Location services/api
+uv run --env-file ..\..\.env python -m app.knowledge_base
+```
+
+La configuración lee `LLM_API_KEY`, `LLM_BASE_URL` y
+`EMBEDDING_MODEL` del entorno. `GENERATION_MODEL` se mantiene separado y no se
+usa para crear embeddings. El indexador reutiliza fragmentos sin cambios,
+actualiza los modificados y elimina los obsoletos; no hace llamadas al modelo
+si nada ha cambiado. No imprimas ni compartas los valores de `.env`.
+
 ## Pipeline de reporting de inventario
 
 Las escrituras inbound y outbound guardan el movimiento y su evento en la tabla

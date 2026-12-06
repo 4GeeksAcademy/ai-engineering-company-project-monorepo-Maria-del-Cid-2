@@ -624,3 +624,29 @@ considerarse realizado ni necesario para esta fase.
 - Antes de cambiar esta arquitectura, comprobar siempre la URL efectiva,
   prefijos `/api`, headers, CORS, nombre de la red y ruta de persistencia de
   `services/data`.
+
+## 24. Base de conocimiento SDR — Fase 1
+
+- El paquete `services/api/app/knowledge_base/` carga los Markdown de
+  `docs/company/knowledge-base/` y los divide por encabezados, párrafos y
+  elementos de lista. Se requieren al menos tres fragmentos por documento.
+- Cada punto tiene ID determinista y payload exacto:
+  `source_document`, `section` y `text`. La colección `nexova_knowledge` usa
+  vectores de 1024 dimensiones con distancia coseno.
+- `embed(text)` usa `LLM_API_KEY`, `LLM_BASE_URL` opcional y
+  `EMBEDDING_MODEL`; no consulta `GENERATION_MODEL`. `setup()` crea o verifica
+  la colección, evita re-embeddings para contenido sin cambios y elimina puntos
+  obsoletos.
+- El indexador local usa `http://localhost:6333`; Compose inyecta
+  `QDRANT_URL=http://qdrant:6333` al backend. Se invoca con
+  `uv run --env-file ..\..\.env python -m app.knowledge_base` desde
+  `services/api`.
+- No se añadió todavía un router ni se registró el paquete en `app/main.py`.
+  Antes de integrarlo al backend, actualizar de forma coherente
+  `services/api/requirements.txt` o el flujo de instalación del Dockerfile:
+  actualmente el contenedor instala desde `requirements.txt`, donde faltan
+  `qdrant-client` y `openai`.
+- La sintaxis y el parser se validaron (cuatro fuentes, 14 fragmentos); la
+  usuaria confirmó que la indexación real terminó con 14 puntos en Qdrant.
+  Pytest sigue pendiente por la restricción organizativa sobre el intérprete
+  del entorno; el agente no leyó `.env`.

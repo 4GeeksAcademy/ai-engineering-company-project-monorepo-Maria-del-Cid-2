@@ -92,6 +92,7 @@ services:
       - .env
     environment:
       REDIS_URL: redis://redis:6379/0
+      QDRANT_URL: http://qdrant:6333
       TELEMETRY_DATABASE_URL: "${TELEMETRY_DATABASE_URL}"
       REPORTING_DATABASE_URL: "${REPORTING_DATABASE_URL}"
       PREFECT_API_URL: "http://prefect-server:4200/api"
@@ -281,6 +282,17 @@ services:
     networks:
       - nexova
 
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    restart: unless-stopped
+    networks:
+      - nexova
+
 
 volumes:
   incident_analysis_uploads:
@@ -291,6 +303,7 @@ volumes:
   prefect_server_data:
   prefect_worker_data:
   redis_data:
+  qdrant_storage:
 
 networks:
   nexova:

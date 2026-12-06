@@ -1,4 +1,30 @@
-﻿# Progress â€” Nexova
+# Progress â€” Nexova
+
+### Base de conocimiento SDR - Fase 1 (completada; pytest pendiente)
+
+- Implementados el parser semantico, `embed()` con `EMBEDDING_MODEL` y el
+  `setup()` idempotente para la coleccion `nexova_knowledge` (1024 dimensiones,
+  distancia coseno y payload de tres campos).
+- La comprobacion aislada produjo 14 fragmentos de las cuatro fuentes y validó
+  la separacion de elementos de lista. La sintaxis de los siete archivos
+  Python pasó.
+- La usuaria ejecuto la indexacion local y confirmo 14 fragmentos en
+  `nexova_knowledge`. El agente no leyo el `.env`.
+- Pytest sigue pendiente: la politica organizativa denego el interprete de
+  `services/api/.venv` y los interpretes alternativos no tienen
+  `qdrant-client`/`openai`.
+- Documentacion añadida en `docs/aprendiendo/aprendiendo-RAG-SDR-fase-1.md` y
+  `services/api/README.md`. Las fuentes son
+  `docs/company/knowledge-base/*.md`.
+
+### Qdrant local
+
+- Added Qdrant to the root Compose configuration with localhost-only REST/gRPC
+  ports and persistent storage; documented Python readiness verification in
+  the Spanish root README.
+- Compose syntax validation passed without resolving environment files. Python
+  3.14.6 reached a temporary Qdrant container's `/readyz` endpoint and received
+  HTTP 200. The Compose-managed service itself was not started in this check.
 
 ### Celery Incident Analysis â€” Stage 2 implementation (complete; operational deployment pending)
 
