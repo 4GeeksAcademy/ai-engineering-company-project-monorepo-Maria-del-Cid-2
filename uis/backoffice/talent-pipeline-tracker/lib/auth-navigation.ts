@@ -1,6 +1,7 @@
 import type { SessionStatus } from "@/types/auth";
 
 const protectedRoutes = [
+  "/knowledge",
   "/suppliers",
   "/incidents/manager",
   "/account/profile",

@@ -39,7 +39,7 @@ from .suppliers.router import router as suppliers_router
 from .auth.routers.auth_router import router as auth_router
 from .auth.routers.users_router import router as users_router
 from .auth.routers.profiles_router import router as profiles_router
-from .telemetry.emitter import emit_event
+from .telemetry.emitter import emit_event_background
 from .telemetry.router import router as telemetry_router
 from .reporting.router import router as reporting_router
 from .knowledge_base.router import router as knowledge_base_router
@@ -72,7 +72,7 @@ def _emit_backend_error(request: Request, exc: Exception) -> None:
     try:
         path = str(request.url.path)
         method = request.method if request.method else "?"
-        emit_event(
+        emit_event_background(
             "unhandled_api_error",
             {
                 "method": method,

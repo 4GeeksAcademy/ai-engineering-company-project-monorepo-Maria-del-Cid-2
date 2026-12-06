@@ -26,7 +26,7 @@ import time
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.telemetry.emitter import emit_event
+from app.telemetry.emitter import emit_event_background
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ class TimingMiddleware:
                 duration_ms,
             )
             if path != _TELEMETRY_EVENTS_PATH:
-                emit_event(
+                emit_event_background(
                     "api_request_completed",
                     {
                         "method": method,

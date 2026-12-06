@@ -664,3 +664,10 @@ considerarse realizado ni necesario para esta fase.
   `get_current_user`. Los modelos HTTP contienen únicamente `question` y
   `answer`; las pruebas focalizadas de pipeline y API pasaron (**12 passed**,
   según resultado confirmado por la usuaria).
+- Fase 4 añade la página protegida `/knowledge` al backoffice. Su cliente usa
+  `nexovaApi` con Bearer y llama a `POST /knowledge/query` relativo a la base
+  configurada `/api`; la interfaz, denominada «Nexova Responde», muestra la
+  respuesta, carga y errores de usuario. El prompt solicita un tono cercano y
+  natural y desaconseja preámbulos técnicos sobre el contexto; mantiene el
+  ámbito de respuesta limitado a los hechos recuperados y evita inventar
+  condiciones comerciales.

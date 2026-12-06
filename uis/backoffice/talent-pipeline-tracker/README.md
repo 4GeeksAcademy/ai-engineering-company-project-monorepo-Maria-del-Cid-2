@@ -50,6 +50,14 @@ uses the Nexova API base; successful registration alone does not create a
 session. Keep the Nexova and Incident Analysis clients separate from the
 4Geeks Tracker client.
 
+## Nexova Responde
+
+The protected `/knowledge` page presents Nexova Responde, a commercial
+knowledge assistant. It submits questions to `POST /knowledge/query` through
+the shared Nexova API client and displays the returned `answer`. The client
+adds the configured `/api` base path and Bearer token; the page reuses the
+existing backoffice navigation, form controls, and API error messages.
+
 ## Incident Manager
 
 The protected `/incidents/manager` route uses the same Nexova client and API
@@ -102,7 +110,7 @@ there is no separate `PrivateRoute` or authentication middleware.
 
 | Routes | Access |
 | --- | --- |
-| `/suppliers`, `/incidents/manager`, `/account/profile` and their subroutes | Authenticated session required |
+| `/knowledge`, `/suppliers`, `/incidents/manager`, `/account/profile` and their subroutes | Authenticated session required |
 | `/login`, `/register` | Public |
 | `/`, `/new`, `/candidates/[id]`, `/incidents` | Public under the current separate-client architecture |
 

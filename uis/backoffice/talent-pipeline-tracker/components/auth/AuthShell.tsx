@@ -265,6 +265,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
             {renderReportLinks(true)}
           </NavigationDropdown>
         )}
+        <NavigationLink href="/knowledge" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
+          Nexova Responde
+        </NavigationLink>
         <NavigationLink href="/suppliers" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
           Suppliers
         </NavigationLink>

@@ -46,6 +46,10 @@ con un conjunto más amplio.
 `app.knowledge_base.generate_answer()` usa exclusivamente esos fragmentos y el
 `GENERATION_MODEL`. Si no hay contexto suficiente, también llama al modelo para
 que indique esa limitación, sin devolver directamente resultados de Qdrant.
+El prompt pide respuestas en español, directas y con tono cercano y profesional,
+sin fórmulas como «Según el contexto proporcionado» ni referencias innecesarias
+a los fragmentos recuperados. Mantiene las restricciones de no inventar datos
+ni usar conocimiento externo.
 `app.knowledge_base.query()` coordina recuperación y generación.
 
 ### Endpoint de consulta — Fase 3
@@ -54,6 +58,13 @@ El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
 `{"question": "..."}` y devuelve únicamente `{"answer": "..."}`. El router
 delegará la lógica en `app.knowledge_base.query()`; no expone fragmentos,
 payloads, puntuaciones ni resultados de Qdrant.
+
+### Telemetría de solicitudes
+
+El middleware envía los eventos de finalización y error a persistencia en
+segundo plano para que los fallos de la base de telemetría no retrasen las
+respuestas del API. Se limitan a 32 las escrituras en curso; al alcanzar ese
+límite, los nuevos eventos se descartan con una advertencia en los logs.
 
 ## Pipeline de reporting de inventario
 

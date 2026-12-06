@@ -38,7 +38,34 @@
   (resultado ejecutado y confirmado por la usuaria).
 - La imagen Docker instala `qdrant-client` y `openai` explícitamente porque el
   snapshot `requirements.txt` no los incluye y el router importa el paquete RAG.
-- No se ha iniciado la Fase 4 ni se ha hecho commit o push.
+- La Fase 4 está implementada; no se ha hecho commit ni push.
+
+### Base de conocimiento SDR - Fase 4 (implementada)
+
+- Añadida la página protegida `/knowledge` en el backoffice, con enlace en la
+  navegación de escritorio y móvil.
+- La página envía preguntas mediante el cliente Nexova autenticado y muestra la
+  respuesta, el estado de carga y errores de solicitud.
+- La interfaz se presenta como «Nexova Responde». El prompt de generación ahora
+  pide respuestas directas, naturales y profesionales, sin preámbulos sobre el
+  contexto recuperado; se mantienen las restricciones de no inventar ni usar
+  conocimiento externo.
+- Validación: lint focalizado, TypeScript y build completados correctamente.
+- `npm test`: 88 pasaron y 1 falló en el test de Incident Analysis que espera
+  una URL relativa; la implementación SDR no modifica ese cliente.
+- No se ha hecho commit ni push ni se ha iniciado la Fase 5.
+
+### Timeout de login — persistencia de telemetría
+
+- Diagnosticado que la escritura síncrona de `api_request_completed` en el
+  middleware retrasaba respuestas HTTP cuando PostgreSQL de telemetría fallaba
+  o tardaba; el contenedor registraba HTTP 200 para login con demoras superiores
+  al timeout de 10 segundos del cliente.
+- Middleware y emisión de errores ahora persisten en segundo plano, con un
+  máximo de 32 escrituras pendientes; los eventos adicionales se descartan con
+  advertencia en logs.
+- La conectividad a la base de telemetría sigue pendiente de diagnóstico; no se
+  ha modificado `.env` ni se han compartido credenciales.
 
 ### Qdrant local
 
