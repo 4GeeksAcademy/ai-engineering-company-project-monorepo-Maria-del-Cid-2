@@ -66,6 +66,14 @@
   una URL relativa; la implementación SDR no modifica ese cliente.
 - No se ha hecho commit ni push ni se ha iniciado la Fase 5.
 
+### Base de conocimiento SDR - Fases 5 y 5b (completadas)
+
+- La prueba focalizada `tests/pipelines/test_rag.py` paso: **8 tests**.
+- `data/eval/test-queries.json` contiene ocho preguntas sobre las cuatro fuentes
+  aprobadas de `docs/company/knowledge-base/`.
+- Recall@3: **8/8 (100%)**, por encima del umbral minimo del 80%.
+- No se inicio la Fase 6 ni se hizo commit o push.
+
 ### Timeout de login — persistencia de telemetría
 
 - Diagnosticado que la escritura síncrona de `api_request_completed` en el
