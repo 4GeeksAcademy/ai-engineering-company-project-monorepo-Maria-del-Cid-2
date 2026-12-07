@@ -44,7 +44,7 @@ def _build_graph():
 knowledge_graph = _build_graph()
 
 
-def query(question: str) -> str:
+def query(question: str, *, user_id: int | None = None) -> str:
     if not question.strip():
         raise ValueError("Question cannot be empty.")
 
@@ -52,4 +52,29 @@ def query(question: str) -> str:
     answer = result.get("answer")
     if not isinstance(answer, str):
         raise RuntimeError("Knowledge graph did not produce an answer.")
+
+    # Direct callers without an authenticated principal retain the legacy API;
+    # HTTP queries always pass the authenticated user's ID and are traced.
+    if user_id is not None:
+        from .traces import TraceStorageUnavailable, trace_repository
+
+        chunks = result.get("context_chunks", [])
+        try:
+            trace_repository.save(
+                user_id,
+                question,
+                [
+                    {
+                        "point_id": chunk.point_id,
+                        "source_document": chunk.source_document,
+                        "section": chunk.section,
+                        "text": chunk.text,
+                    }
+                    for chunk in chunks
+                ],
+                answer,
+            )
+        except TraceStorageUnavailable:
+            # Tracing must not make the existing support-answer path unavailable.
+            pass
     return answer
