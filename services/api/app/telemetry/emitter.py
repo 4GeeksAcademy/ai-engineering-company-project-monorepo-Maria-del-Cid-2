@@ -13,6 +13,7 @@ Usage::
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -31,6 +32,8 @@ SOURCE = "/nexova/api"
 SCHEMA_VERSION = "1.0.0"
 
 _emitter: TelemetryEmitter | None = None
+_MAX_PENDING_BACKGROUND_EMISSIONS = 32
+_pending_background_emissions: set[asyncio.Task[None]] = set()
 
 
 def _rfc3339_now() -> str:
@@ -98,3 +101,30 @@ def get_emitter() -> TelemetryEmitter:
 def emit_event(event_type: str, tags: dict[str, Any]) -> None:
     """Convenience helper — emit one event via the module-level emitter."""
     get_emitter().emit(event_type, tags)
+
+
+def _finish_background_emission(task: asyncio.Task[None]) -> None:
+    _pending_background_emissions.discard(task)
+    if task.cancelled():
+        return
+
+    error = task.exception()
+    if error is not None:
+        logger.error(
+            "telemetry.background_emission_failed",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+
+
+def emit_event_background(event_type: str, tags: dict[str, Any]) -> None:
+    """Persist an event in a worker thread without delaying the API response."""
+    if len(_pending_background_emissions) >= _MAX_PENDING_BACKGROUND_EMISSIONS:
+        logger.warning(
+            "telemetry.emitter.skipped event_type=%s reason=background_queue_full",
+            event_type,
+        )
+        return
+
+    task = asyncio.create_task(asyncio.to_thread(emit_event, event_type, tags))
+    _pending_background_emissions.add(task)
+    task.add_done_callback(_finish_background_emission)

@@ -9,6 +9,7 @@ Covers:
 from __future__ import annotations
 
 import unittest
+from threading import Event
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -77,9 +78,11 @@ class FakeRepository:
 
     def __init__(self) -> None:
         self.records: list[TelemetryRecord] = []
+        self.persisted = Event()
 
     def insert_many(self, records: list[TelemetryRecord]) -> int:
         self.records.extend(records)
+        self.persisted.set()
         return len(records)
 
 
@@ -109,8 +112,9 @@ class TelemetryInstrumentationTests(unittest.TestCase):
 
     def test_api_request_completed_is_emitted_on_success(self) -> None:
         """A normal request emits exactly one api_request_completed event."""
-        client = TestClient(_build_emitter_test_app())
-        response = client.get("/health")
+        with TestClient(_build_emitter_test_app()) as client:
+            response = client.get("/health")
+            self.assertTrue(self.repository.persisted.wait(timeout=2))
 
         self.assertEqual(response.status_code, 200)
         completed = [r for r in self.repository.records if r.event_type == "api_request_completed"]
@@ -132,7 +136,6 @@ class TelemetryInstrumentationTests(unittest.TestCase):
         """Loop protection: the live telemetry endpoint itself must NOT emit."""
         from app.main import app as live_app
 
-        client = TestClient(live_app)
         valid_event = {
             "specversion": "1.0",
             "source": "/nexova/test",
@@ -144,7 +147,15 @@ class TelemetryInstrumentationTests(unittest.TestCase):
             "sessionId": "test-session",
             "schemaVersion": "1.0.0",
         }
-        response = client.post("/api/telemetry/events", json={"events": [valid_event]})
+        with patch(
+            "app.telemetry.router.get_telemetry_repository",
+            return_value=self.repository,
+        ):
+            with TestClient(live_app) as client:
+                response = client.post(
+                    "/api/telemetry/events",
+                    json={"events": [valid_event]},
+                )
 
         self.assertEqual(response.status_code, 200)
         completed = [
@@ -158,8 +169,9 @@ class TelemetryInstrumentationTests(unittest.TestCase):
 
     def test_api_request_completed_on_404(self) -> None:
         """Even 404 responses emit api_request_completed."""
-        client = TestClient(_build_emitter_test_app())
-        response = client.get("/nonexistent-route")
+        with TestClient(_build_emitter_test_app()) as client:
+            response = client.get("/nonexistent-route")
+            self.assertTrue(self.repository.persisted.wait(timeout=2))
 
         self.assertEqual(response.status_code, 404)
         completed = [

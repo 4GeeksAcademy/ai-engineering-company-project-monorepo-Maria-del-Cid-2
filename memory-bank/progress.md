@@ -1,4 +1,130 @@
-﻿# Progress â€” Nexova
+# Progress â€” Nexova
+
+### System Analytics — latencia tras reactivar Supabase
+
+- El primer informe tras reactivar el proyecto tardó 72,9 s, superando el
+  timeout de 15 s del cliente. Una medición fría posterior, con Supabase ya
+  activo, completó en 0,47 s: consulta PostgreSQL 0,33 s (6 filas), preparación
+  Pandas 0,005 s y métricas 0,036 s. El proxy del backoffice respondió HTTP 200.
+- Se añadió logging de tiempos por etapa y filas procesadas, sin registrar
+  credenciales ni datos de eventos. El timeout frontend se amplió a 90 s para
+  tolerar el arranque en frío observado; la caché backend sigue siendo de 60 s.
+- No se modificaron datos ni configuración de Supabase.
+
+### Base de conocimiento SDR - Fase 1 (completada; pruebas focalizadas pasan)
+
+- Implementados el parser semantico, `embed()` con `EMBEDDING_MODEL` y el
+  `setup()` idempotente para la coleccion `nexova_knowledge` (1024 dimensiones,
+  distancia coseno y payload de tres campos).
+- La comprobacion aislada produjo 14 fragmentos de las cuatro fuentes y validó
+  la separacion de elementos de lista. La sintaxis de los siete archivos
+  Python pasó.
+- La usuaria ejecuto la indexacion local y confirmo 14 fragmentos en
+  `nexova_knowledge`. El agente no leyo el `.env`.
+- Pruebas focalizadas: `uv run --directory services\api --group dev pytest
+  ..\..\tests\pipelines\test_rag.py -q` -> **8 passed**.
+- Documentacion añadida en `docs/aprendiendo/aprendiendo-RAG-SDR.md` y
+  `services/api/README.md`. Las fuentes son
+  `docs/company/knowledge-base/*.md`.
+
+### Base de conocimiento SDR - Fase 2 (implementada; pruebas focalizadas pasan)
+
+- Añadidos `retrieve()`, `generate_answer()` y `query()` en módulos separados.
+- `retrieve()` limita la búsqueda a tres fragmentos y aplica `min_score=0.4`.
+  La calibración inicial comparó tres preguntas respondibles con una pregunta
+  sin respuesta en las fuentes; la Fase 6 deberá evaluar y ajustar el umbral.
+- `generate_answer()` usa `GENERATION_MODEL` y solo recibe el contexto
+  recuperado. Ante contexto insuficiente, llama igualmente al modelo para que
+  indique la limitación; no devuelve resultados crudos de Qdrant.
+- Añadidas y ejecutadas pruebas simuladas para filtrado, separación de modelos,
+  contexto y orquestación: **8 passed** en `tests/pipelines/test_rag.py`.
+- No se ha creado ni registrado el endpoint FastAPI; corresponde a la Fase 3.
+
+### Base de conocimiento SDR - Fase 3 (implementada; pruebas focalizadas pasan)
+
+- Añadido `POST /api/knowledge/query`, protegido con el JWT existente y con
+  contrato limitado a `question` en la petición y `answer` en la respuesta.
+- El router llama a `query()` y no contiene lógica de recuperación o generación.
+- Las pruebas focalizadas del pipeline y del endpoint pasaron: **12 passed**
+  (resultado ejecutado y confirmado por la usuaria).
+- La imagen Docker instala `qdrant-client` y `openai` explícitamente porque el
+  snapshot `requirements.txt` no los incluye y el router importa el paquete RAG.
+- La Fase 4 está implementada; no se ha hecho commit ni push.
+
+### Base de conocimiento SDR - Fase 4 (implementada)
+
+- Añadida la página protegida `/knowledge` en el backoffice, con enlace en la
+  navegación de escritorio y móvil.
+- La página envía preguntas mediante el cliente Nexova autenticado y muestra la
+  respuesta, el estado de carga y errores de solicitud.
+- La interfaz se presenta como «Nexova Responde». El prompt de generación ahora
+  pide respuestas directas, naturales y profesionales, sin preámbulos sobre el
+  contexto recuperado; se mantienen las restricciones de no inventar ni usar
+  conocimiento externo.
+- Validación: lint focalizado, TypeScript y build completados correctamente.
+- `npm test`: 88 pasaron y 1 falló en el test de Incident Analysis que espera
+  una URL relativa; la implementación SDR no modifica ese cliente.
+- No se ha hecho commit ni push ni se ha iniciado la Fase 5.
+
+### Base de conocimiento SDR - Fases 5 y 5b (completadas)
+
+- La prueba focalizada `tests/pipelines/test_rag.py` paso: **8 tests**.
+- `data/eval/test-queries.json` contiene ocho preguntas sobre las cuatro fuentes
+  aprobadas de `docs/company/knowledge-base/`.
+- Recall@3: **8/8 (100%)**, por encima del umbral minimo del 80%.
+- En ese momento, la Fase 6 seguia pendiente.
+
+### Base de conocimiento SDR - Fase 6 (evaluacion de retrieval)
+
+- Evaluacion repetida con las ocho preguntas de
+  [`data/eval/test-queries.json`](../data/eval/test-queries.json), limit=3 y el
+  umbral de recuperacion existente `min_score=0.4`.
+- Resultados por pregunta, en el mismo orden del JSON:
+
+| # | Chunk esperado | Chunks recuperados (ordenados) | Resultado |
+|---|---|---|---|
+| 1 | `89608954-d428-5741-90f0-4798af529289` | `89608954-d428-5741-90f0-4798af529289`, `e333970d-572b-5e36-8ff8-d3d6198c1ec2`, `9a3e8248-770a-583f-8291-d1184c313818` | HIT |
+| 2 | `946f3b0f-66c9-5afc-851e-ec7317e94eb3` | `946f3b0f-66c9-5afc-851e-ec7317e94eb3`, `89608954-d428-5741-90f0-4798af529289`, `e333970d-572b-5e36-8ff8-d3d6198c1ec2` | HIT |
+| 3 | `63ee57c6-c7aa-59de-a595-e1875573368c` | `63ee57c6-c7aa-59de-a595-e1875573368c`, `d0fb10bd-7c31-51d5-b0d4-2a7c4c6c9499`, `07b19a8b-f8d0-51e0-ac56-2c1f11364050` | HIT |
+| 4 | `d0fb10bd-7c31-51d5-b0d4-2a7c4c6c9499` | `d0fb10bd-7c31-51d5-b0d4-2a7c4c6c9499` | HIT |
+| 5 | `9a3e8248-770a-583f-8291-d1184c313818` | `9a3e8248-770a-583f-8291-d1184c313818`, `6dedd904-d7b9-5b39-9b89-d10a9f8ac6a6`, `03910556-b226-58fa-92a6-a552c2e7ef60` | HIT |
+| 6 | `63de276e-45cd-5b55-83b5-622042c007f6` | `63de276e-45cd-5b55-83b5-622042c007f6`, `63ee57c6-c7aa-59de-a595-e1875573368c` | HIT |
+| 7 | `d7066b61-9e88-59a2-ba63-70e97f09b1c6` | `d7066b61-9e88-59a2-ba63-70e97f09b1c6` | HIT |
+| 8 | `d0eb5389-584e-53a5-bfb4-6101596a7e34` | `d0eb5389-584e-53a5-bfb4-6101596a7e34` | HIT |
+
+- Recall@3: **8/8 (100%)**; casos fallidos: **0**.
+- No se modifico `min_score`; la medicion supera el minimo requerido del 80%.
+
+### Base de conocimiento SDR - Fase 7 (documentacion tecnica)
+
+- Creado `docs/rag/rag-design.md` con arquitectura, flujo, estructura,
+  responsabilidades, chunking, configuracion comprobada, endpoint, interfaz y
+  resultados de evaluacion.
+- Los IDs de embeddings y generacion documentados corresponden a los valores
+  confirmados para `EMBEDDING_MODEL` y `GENERATION_MODEL`.
+- Renombrada y ampliada la guia para explicar en lenguaje sencillo el desarrollo
+  de RAG y las incidencias de la rama.
+
+### Timeout de login — persistencia de telemetría
+
+- Diagnosticado que la escritura síncrona de `api_request_completed` en el
+  middleware retrasaba respuestas HTTP cuando PostgreSQL de telemetría fallaba
+  o tardaba; el contenedor registraba HTTP 200 para login con demoras superiores
+  al timeout de 10 segundos del cliente.
+- Middleware y emisión de errores ahora persisten en segundo plano, con un
+  máximo de 32 escrituras pendientes; los eventos adicionales se descartan con
+  advertencia en logs.
+- La conectividad a la base de telemetría sigue pendiente de diagnóstico; no se
+  ha modificado `.env` ni se han compartido credenciales.
+
+### Qdrant local
+
+- Added Qdrant to the root Compose configuration with localhost-only REST/gRPC
+  ports and persistent storage; documented Python readiness verification in
+  the Spanish root README.
+- Compose syntax validation passed without resolving environment files. Python
+  3.14.6 reached a temporary Qdrant container's `/readyz` endpoint and received
+  HTTP 200. The Compose-managed service itself was not started in this check.
 
 ### Celery Incident Analysis â€” Stage 2 implementation (complete; operational deployment pending)
 

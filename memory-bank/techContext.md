@@ -624,3 +624,50 @@ considerarse realizado ni necesario para esta fase.
 - Antes de cambiar esta arquitectura, comprobar siempre la URL efectiva,
   prefijos `/api`, headers, CORS, nombre de la red y ruta de persistencia de
   `services/data`.
+
+## 24. Base de conocimiento SDR — Fase 1
+
+- El paquete `services/api/app/knowledge_base/` carga los Markdown de
+  `docs/company/knowledge-base/` y los divide por encabezados, párrafos y
+  elementos de lista. Se requieren al menos tres fragmentos por documento.
+- Cada punto tiene ID determinista y payload exacto:
+  `source_document`, `section` y `text`. La colección `nexova_knowledge` usa
+  vectores de 1024 dimensiones con distancia coseno.
+- `embed(text)` usa `LLM_API_KEY`, `LLM_BASE_URL` opcional y
+  `EMBEDDING_MODEL`; no consulta `GENERATION_MODEL`. `setup()` crea o verifica
+  la colección, evita re-embeddings para contenido sin cambios y elimina puntos
+  obsoletos.
+- El indexador local usa `http://localhost:6333`; Compose inyecta
+  `QDRANT_URL=http://qdrant:6333` al backend. Se invoca con
+  `uv run --env-file ..\..\.env python -m app.knowledge_base` desde
+  `services/api`.
+- `POST /api/knowledge/query` está registrado desde `app/main.py`; su router
+  exige el JWT existente y responde únicamente con `answer`. La lógica delega
+  en `query()` y no se duplica en la capa HTTP.
+- El snapshot `services/api/requirements.txt` no incluye `qdrant-client` ni
+  `openai`; `services/Dockerfile` los instala explícitamente junto con Celery y
+  Flower para que la importación de la API funcione en el contenedor.
+- La sintaxis y el parser se validaron (cuatro fuentes, 14 fragmentos); la
+  usuaria confirmó que la indexación real terminó con 14 puntos en Qdrant.
+  La prueba focalizada `tests/pipelines/test_rag.py` pasó con **8 tests**; el
+  agente no leyó `.env`.
+- Fase 2 añade `retrieve()`, `generate_answer()` y `query()` en módulos
+  separados. La recuperación filtra por `min_score=0.4` y limita a tres
+  fragmentos; son valores provisionales basados en una calibración inicial de
+  tres preguntas respondibles y una sin respuesta en las fuentes. Fase 6 debe
+  medir Recall@3 con al menos ocho preguntas antes de considerar definitivo el
+  umbral.
+- `generate_answer()` usa `GENERATION_MODEL`, se limita al contexto recuperado
+  y llama al modelo incluso cuando ese contexto es insuficiente. La prueba
+  focalizada de Fase 2 pasó junto con la suite: **8 passed**.
+- Fase 3 registra `POST /api/knowledge/query`, protegido mediante
+  `get_current_user`. Los modelos HTTP contienen únicamente `question` y
+  `answer`; las pruebas focalizadas de pipeline y API pasaron (**12 passed**,
+  según resultado confirmado por la usuaria).
+- Fase 4 añade la página protegida `/knowledge` al backoffice. Su cliente usa
+  `nexovaApi` con Bearer y llama a `POST /knowledge/query` relativo a la base
+  configurada `/api`; la interfaz, denominada «Nexova Responde», muestra la
+  respuesta, carga y errores de usuario. El prompt solicita un tono cercano y
+  natural y desaconseja preámbulos técnicos sobre el contexto; mantiene el
+  ámbito de respuesta limitado a los hechos recuperados y evita inventar
+  condiciones comerciales.

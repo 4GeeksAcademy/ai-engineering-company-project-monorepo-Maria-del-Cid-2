@@ -71,6 +71,19 @@ Lee el `README.md` enlazado dentro de cada carpeta antes de empezar a programar 
 | `docker-compose.yml`         | Orquestación local de todo el stack                                  | Mantener en la raíz del repo — conecta `services/`, bases de datos y otros contenedores desde un solo lugar  |
 | `README.md` / `README.es.md` | Esta guía                                                            | Orientación — estás aquí                                                                                     |
 
+### Qdrant local
+
+Qdrant está disponible en `http://localhost:6333` (REST) y `localhost:6334`
+(gRPC). Para iniciarlo y comprobar que responde desde Python:
+
+```powershell
+docker compose up -d qdrant
+python -c "from urllib.request import urlopen; r = urlopen('http://127.0.0.1:6333/readyz', timeout=5); print(r.status, r.read().decode())"
+```
+
+Desde otro contenedor conectado a la red `nexova`, usa `http://qdrant:6333`.
+Los datos se conservan en el volumen `qdrant_storage`.
+
 ### `uis/` — interfaces de usuario
 
 **Propósito:** Todas las aplicaciones frontend — todo lo que un humano ve y en lo que hace clic.

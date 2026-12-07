@@ -1,0 +1,42 @@
+[
+  {
+    "question": "¿Qué plazo promedio maneja Nexova para una búsqueda de perfil ejecutivo y cuántos candidatos incluye la terna?",
+    "expected_source_document": "nexova-hiring-process-sla.es.md",
+    "expected_point_id": "89608954-d428-5741-90f0-4798af529289"
+  },
+  {
+    "question": "¿Qué debe hacer el consultor si, tras cuatro semanas, no ha presentado un candidato calificado en una búsqueda ejecutiva?",
+    "expected_source_document": "nexova-hiring-process-sla.es.md",
+    "expected_point_id": "946f3b0f-66c9-5afc-851e-ec7317e94eb3"
+  },
+  {
+    "question": "¿Qué porcentaje del salario anual bruto se cobra como tarifa estándar de headhunting?",
+    "expected_source_document": "nexova-pricing-model.es.md",
+    "expected_point_id": "63ee57c6-c7aa-59de-a595-e1875573368c"
+  },
+  {
+    "question": "¿Cuánto cuesta al mes cada agente de soporte y de qué depende el importe?",
+    "expected_source_document": "nexova-pricing-model.es.md",
+    "expected_point_id": "d0fb10bd-7c31-51d5-b0d4-2a7c4c6c9499"
+  },
+  {
+    "question": "Si no estoy conforme con la terna inicial y ninguno de los candidatos es aceptable, ¿qué opción ofrece Nexova?",
+    "expected_source_document": "nexova-objection-handling.es.md",
+    "expected_point_id": "9a3e8248-770a-583f-8291-d1184c313818"
+  },
+  {
+    "question": "¿Puede un cliente nuevo pagar todo al final, cuando el candidato empiece a trabajar?",
+    "expected_source_document": "nexova-objection-handling.es.md",
+    "expected_point_id": "63de276e-45cd-5b55-83b5-622042c007f6"
+  },
+  {
+    "question": "¿Qué tamaño mínimo debe tener un equipo de outsourcing de soporte al cliente?",
+    "expected_source_document": "nexova-service-lines.es.md",
+    "expected_point_id": "d7066b61-9e88-59a2-ba63-70e97f09b1c6"
+  },
+  {
+    "question": "¿Qué duración pueden tener los programas de formación corporativa y en qué modalidades se imparten?",
+    "expected_source_document": "nexova-service-lines.es.md",
+    "expected_point_id": "d0eb5389-584e-53a5-bfb4-6101596a7e34"
+  }
+]

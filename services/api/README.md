@@ -13,6 +13,59 @@ python -m pip install -e .
 uvicorn app.main:app --reload
 ```
 
+## Base de conocimiento SDR — Fase 1
+
+La indexación lee todos los Markdown de `docs/company/knowledge-base/`, los
+divide por títulos, párrafos y elementos de lista, y guarda cada fragmento en
+la colección `nexova_knowledge` de Qdrant. El payload contiene únicamente
+`source_document`, `section` y `text`. La colección usa vectores de 1024
+dimensiones y distancia coseno.
+
+Desde la raíz del repositorio, inicia Qdrant y ejecuta el indexador local:
+
+```powershell
+docker compose up -d qdrant
+Set-Location services/api
+uv run --env-file ..\..\.env python -m app.knowledge_base
+```
+
+La configuración lee `LLM_API_KEY`, `LLM_BASE_URL`, `EMBEDDING_MODEL` y
+`GENERATION_MODEL` del entorno. Los modelos de embeddings y generación se
+mantienen separados. El indexador reutiliza fragmentos sin cambios, actualiza
+los modificados y elimina los obsoletos; no hace llamadas al modelo si nada ha
+cambiado. No imprimas ni compartas los valores de `.env`.
+
+### Pipeline de recuperación y generación — Fase 2
+
+`app.knowledge_base.retrieve()` consulta `nexova_knowledge` y devuelve como
+máximo tres fragmentos con puntuación coseno de al menos `0.4`. Ese umbral es
+provisional: se calibró con tres preguntas respondibles y una pregunta sin
+respuesta en las fuentes; la evaluación de Recall@3 de la Fase 6 deberá medirlo
+con un conjunto más amplio.
+
+`app.knowledge_base.generate_answer()` usa exclusivamente esos fragmentos y el
+`GENERATION_MODEL`. Si no hay contexto suficiente, también llama al modelo para
+que indique esa limitación, sin devolver directamente resultados de Qdrant.
+El prompt pide respuestas en español, directas y con tono cercano y profesional,
+sin fórmulas como «Según el contexto proporcionado» ni referencias innecesarias
+a los fragmentos recuperados. Mantiene las restricciones de no inventar datos
+ni usar conocimiento externo.
+`app.knowledge_base.query()` coordina recuperación y generación.
+
+### Endpoint de consulta — Fase 3
+
+El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
+`{"question": "..."}` y devuelve únicamente `{"answer": "..."}`. El router
+delegará la lógica en `app.knowledge_base.query()`; no expone fragmentos,
+payloads, puntuaciones ni resultados de Qdrant.
+
+### Telemetría de solicitudes
+
+El middleware envía los eventos de finalización y error a persistencia en
+segundo plano para que los fallos de la base de telemetría no retrasen las
+respuestas del API. Se limitan a 32 las escrituras en curso; al alcanzar ese
+límite, los nuevos eventos se descartan con una advertencia en los logs.
+
 ## Pipeline de reporting de inventario
 
 Las escrituras inbound y outbound guardan el movimiento y su evento en la tabla
