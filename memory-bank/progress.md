@@ -72,7 +72,28 @@
 - `data/eval/test-queries.json` contiene ocho preguntas sobre las cuatro fuentes
   aprobadas de `docs/company/knowledge-base/`.
 - Recall@3: **8/8 (100%)**, por encima del umbral minimo del 80%.
-- No se inicio la Fase 6 ni se hizo commit o push.
+- En ese momento, la Fase 6 seguia pendiente.
+
+### Base de conocimiento SDR - Fase 6 (evaluacion de retrieval)
+
+- Evaluacion repetida con las ocho preguntas de
+  [`data/eval/test-queries.json`](../data/eval/test-queries.json), limit=3 y el
+  umbral de recuperacion existente `min_score=0.4`.
+- Resultados por pregunta, en el mismo orden del JSON:
+
+| # | Chunk esperado | Chunks recuperados (ordenados) | Resultado |
+|---|---|---|---|
+| 1 | `89608954-d428-5741-90f0-4798af529289` | `89608954-d428-5741-90f0-4798af529289`, `e333970d-572b-5e36-8ff8-d3d6198c1ec2`, `9a3e8248-770a-583f-8291-d1184c313818` | HIT |
+| 2 | `946f3b0f-66c9-5afc-851e-ec7317e94eb3` | `946f3b0f-66c9-5afc-851e-ec7317e94eb3`, `89608954-d428-5741-90f0-4798af529289`, `e333970d-572b-5e36-8ff8-d3d6198c1ec2` | HIT |
+| 3 | `63ee57c6-c7aa-59de-a595-e1875573368c` | `63ee57c6-c7aa-59de-a595-e1875573368c`, `d0fb10bd-7c31-51d5-b0d4-2a7c4c6c9499`, `07b19a8b-f8d0-51e0-ac56-2c1f11364050` | HIT |
+| 4 | `d0fb10bd-7c31-51d5-b0d4-2a7c4c6c9499` | `d0fb10bd-7c31-51d5-b0d4-2a7c4c6c9499` | HIT |
+| 5 | `9a3e8248-770a-583f-8291-d1184c313818` | `9a3e8248-770a-583f-8291-d1184c313818`, `6dedd904-d7b9-5b39-9b89-d10a9f8ac6a6`, `03910556-b226-58fa-92a6-a552c2e7ef60` | HIT |
+| 6 | `63de276e-45cd-5b55-83b5-622042c007f6` | `63de276e-45cd-5b55-83b5-622042c007f6`, `63ee57c6-c7aa-59de-a595-e1875573368c` | HIT |
+| 7 | `d7066b61-9e88-59a2-ba63-70e97f09b1c6` | `d7066b61-9e88-59a2-ba63-70e97f09b1c6` | HIT |
+| 8 | `d0eb5389-584e-53a5-bfb4-6101596a7e34` | `d0eb5389-584e-53a5-bfb4-6101596a7e34` | HIT |
+
+- Recall@3: **8/8 (100%)**; casos fallidos: **0**.
+- No se modifico `min_score`; la medicion supera el minimo requerido del 80%.
 
 ### Timeout de login — persistencia de telemetría
 
