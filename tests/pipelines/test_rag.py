@@ -267,6 +267,16 @@ def test_generate_answer_calls_model_when_context_is_insufficient(monkeypatch):
     assert "No se recuperaron fragmentos" in requests[0]["messages"][1]["content"]
 
 
+def test_knowledge_graph_is_compiled_at_import():
+    assert pipeline.knowledge_graph is not None
+    assert set(pipeline.knowledge_graph.get_graph().nodes) >= {
+        "__start__",
+        "retrieve_context",
+        "generate_response",
+        "__end__",
+    }
+
+
 def test_query_returns_generated_answer_not_retrieved_chunks(monkeypatch):
     chunks = [
         KnowledgeChunk(
