@@ -23,7 +23,7 @@
   `nexova_knowledge`. El agente no leyo el `.env`.
 - Pruebas focalizadas: `uv run --directory services\api --group dev pytest
   ..\..\tests\pipelines\test_rag.py -q` -> **8 passed**.
-- Documentacion añadida en `docs/aprendiendo/aprendiendo-RAG-SDR-fase-1.md` y
+- Documentacion añadida en `docs/aprendiendo/aprendiendo-RAG-SDR.md` y
   `services/api/README.md`. Las fuentes son
   `docs/company/knowledge-base/*.md`.
 
@@ -94,6 +94,16 @@
 
 - Recall@3: **8/8 (100%)**; casos fallidos: **0**.
 - No se modifico `min_score`; la medicion supera el minimo requerido del 80%.
+
+### Base de conocimiento SDR - Fase 7 (documentacion tecnica)
+
+- Creado `docs/rag/rag-design.md` con arquitectura, flujo, estructura,
+  responsabilidades, chunking, configuracion comprobada, endpoint, interfaz y
+  resultados de evaluacion.
+- Los IDs de embeddings y generacion documentados corresponden a los valores
+  confirmados para `EMBEDDING_MODEL` y `GENERATION_MODEL`.
+- Renombrada y ampliada la guia para explicar en lenguaje sencillo el desarrollo
+  de RAG y las incidencias de la rama.
 
 ### Timeout de login — persistencia de telemetría
 
