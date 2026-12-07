@@ -1,5 +1,16 @@
 # Progress â€” Nexova
 
+### System Analytics — latencia tras reactivar Supabase
+
+- El primer informe tras reactivar el proyecto tardó 72,9 s, superando el
+  timeout de 15 s del cliente. Una medición fría posterior, con Supabase ya
+  activo, completó en 0,47 s: consulta PostgreSQL 0,33 s (6 filas), preparación
+  Pandas 0,005 s y métricas 0,036 s. El proxy del backoffice respondió HTTP 200.
+- Se añadió logging de tiempos por etapa y filas procesadas, sin registrar
+  credenciales ni datos de eventos. El timeout frontend se amplió a 90 s para
+  tolerar el arranque en frío observado; la caché backend sigue siendo de 60 s.
+- No se modificaron datos ni configuración de Supabase.
+
 ### Base de conocimiento SDR - Fase 1 (completada; pruebas focalizadas pasan)
 
 - Implementados el parser semantico, `embed()` con `EMBEDDING_MODEL` y el

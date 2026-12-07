@@ -25,7 +25,7 @@ export class TelemetryReportError extends Error {
 
 async function fetchTelemetryReport(
   query: TelemetryReportQuery = {},
-  timeoutMs = 15000,
+  timeoutMs = 90_000,
 ): Promise<TelemetryReport> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);

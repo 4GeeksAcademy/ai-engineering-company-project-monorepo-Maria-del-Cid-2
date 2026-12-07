@@ -15,6 +15,7 @@ Or import and call ``build_report()`` directly.
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 import time
@@ -29,6 +30,7 @@ from psycopg.types.json import Jsonb
 
 from app.telemetry.analysis import METRIC_FUNCTIONS
 
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # In-memory cache — TTL 60 seconds
@@ -127,12 +129,19 @@ def load_events(
         f"ORDER BY timestamp ASC{limit_sql}"
     )
 
+    query_started = time.perf_counter()
     with psycopg.connect(url) as conn:
         df = pd.read_sql_query(query, conn, params=params)
+    logger.info(
+        "telemetry.report.query_completed duration_ms=%.2f rows=%d",
+        (time.perf_counter() - query_started) * 1000,
+        len(df),
+    )
 
     if df.empty:
         return df
 
+    normalize_started = time.perf_counter()
     # Normalise columns
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
 
@@ -143,6 +152,12 @@ def load_events(
     else:
         df = df.drop(columns=["tags"], errors="ignore")
 
+    logger.info(
+        "telemetry.report.dataframe_prepared duration_ms=%.2f rows=%d columns=%d",
+        (time.perf_counter() - normalize_started) * 1000,
+        len(df),
+        len(df.columns),
+    )
     return df
 
 
@@ -647,12 +662,19 @@ def build_report_json(
 
     # -- Compute each metric via the independent functions -----------------
     metrics: dict[str, list[dict[str, Any]]] = {}
+    metrics_started = time.perf_counter()
     for metric_name, metric_fn in METRIC_FUNCTIONS:
         try:
             result = metric_fn(df)
             metrics[metric_name] = result if result else []
         except Exception:
             metrics[metric_name] = []
+    logger.info(
+        "telemetry.report.metrics_completed duration_ms=%.2f rows=%d metrics=%d",
+        (time.perf_counter() - metrics_started) * 1000,
+        len(df),
+        len(metrics),
+    )
 
     result = {
         "period": {
