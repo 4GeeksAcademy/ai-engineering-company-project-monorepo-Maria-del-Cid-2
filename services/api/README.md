@@ -117,6 +117,33 @@ pero no contienen los nuevos eventos de fuente. Si PostgreSQL no está disponibl
 el backend registra una advertencia sin datos de la consulta y no sustituye la
 respuesta ni el error original del agente.
 
+### Verificación del agente: offline y en vivo
+
+Las evals en `tests/pipelines/` ejecutan el grafo compilado. En
+`test_support_tool_http.py` se sustituye **solo el transporte HTTP**: las tools
+construyen los GET y procesan los datos y errores como en el backend. Una
+lectura lenta comprueba que la petición se cancela tras 3 segundos. La prueba
+de `tests/test_inventory_api.py` para búsqueda exacta comprueba la ruta con una
+base temporal y el listado cacheado. Estas pruebas no acreditan el despliegue.
+
+Para comprobar la integración en vivo, en un entorno autorizado y con la misma
+cuenta para todas las operaciones:
+
+1. En `/docs`, usa **Authorize** y consulta `GET /api/incidents/{incident_id}`
+   y `GET /api/inventory/products/{asset_id}` con IDs existentes. Anota el
+   estado y `current_stock`; no crees registros para probar.
+2. Desde el chat pregunta «¿En qué estado está el ticket 42 y qué stock hay del
+   producto 7?», sustituyendo **ambos** IDs. Compara los dos valores con los
+   GET del paso anterior; si discrepan, vuelve a leer los detalles para
+   descartar un cambio concurrente. La pregunta genera una traza normal.
+3. En Swagger consulta `GET /api/knowledge/traces?limit=5`. Identifica la
+   entrada **nueva** por `question`, `created_at` y `answer`, no solo por su
+   posición en la lista. Dentro de `events`, los eventos `source` con fase
+   `started` deben ser `ticket` y `inventory`, en ese orden y sin `rag`;
+   ambos cierres deben indicar `found` y el último evento debe indicar `success`.
+   Si no aparece la entrada o el endpoint devuelve `503`, no des por verificada
+   la persistencia. No compartas credenciales, JWT ni descripciones de tickets.
+
 ### Telemetría de solicitudes
 
 El middleware envía los eventos de finalización y error a persistencia en

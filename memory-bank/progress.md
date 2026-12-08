@@ -18,6 +18,17 @@ descripción, creación, última actualización, origen y categoría del mismo
 registro autenticado. La ficha completa se solicita explícitamente; preguntar
 solo por el estado no muestra los demás datos.
 
+Fase 5: **26 pruebas enfocadas y 15 subpruebas pasaron**. Cubren enrutamiento
+exclusivo y mixto, autenticación transmitida al adaptador, selección de campos
+del ticket, cero frente a ausencia, ambigüedad, consulta exacta sin caché,
+401/403/404/503, conexión rechazada, respuesta inválida y cancelación HTTP a
+los 3 segundos. La API local publicó la ruta de búsqueda en OpenAPI (200);
+los GET de detalle de tickets, inventario y trazas devolvieron 401 sin token.
+La comprobación manual autenticada confirmó en el backoffice, en Swagger y en
+la traza la consulta combinada de un ticket y un producto existentes. Los
+valores operativos y la respuesta registrada coinciden. El procedimiento
+reproducible está en el README de la API.
+
 - Implementados adaptadores HTTP GET para estado de incidentes y stock por
   ID, SKU o nombre. La búsqueda de productos consulta movimientos actuales,
   sin caché del listado. No hay escrituras ni indexación de datos operativos.
