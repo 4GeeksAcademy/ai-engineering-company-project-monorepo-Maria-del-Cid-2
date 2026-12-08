@@ -29,6 +29,11 @@ la traza la consulta combinada de un ticket y un producto existentes. Los
 valores operativos y la respuesta registrada coinciden. El procedimiento
 reproducible está en el README de la API.
 
+Fase 6: añadida la guía para principiantes
+`docs/aprendiendo/aprendiendo-LangGraph-Herramientas.md`, con explicación de
+las seis fases, problemas y soluciones observados, límites de verificación y
+enlaces a código y pruebas. Enlazada desde el README de la API.
+
 - Implementados adaptadores HTTP GET para estado de incidentes y stock por
   ID, SKU o nombre. La búsqueda de productos consulta movimientos actuales,
   sin caché del listado. No hay escrituras ni indexación de datos operativos.

@@ -94,6 +94,9 @@ documentos para adivinar un estado o una cantidad. Si falta un identificador
 o hay varias coincidencias, solicita precisión: en el siguiente mensaje hay
 que volver a indicar qué ticket o producto se quiere consultar.
 
+Para una explicación por fases y sin tecnicismos, consulta
+[Aprendiendo LangGraph: herramientas](../../docs/aprendiendo/aprendiendo-LangGraph-Herramientas.md).
+
 ### Cómo leer el recorrido del agente
 
 `GET /api/knowledge/traces?limit=1` devuelve la última traza disponible **del
