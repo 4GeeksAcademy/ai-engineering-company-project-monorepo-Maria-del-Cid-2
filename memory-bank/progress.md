@@ -7,7 +7,11 @@ rutas separadas para RAG, tickets e inventario. Conserva el contrato público
 del chat y pasa el JWT únicamente durante la petición. Comprobados con pruebas
 aisladas el orden de tres fuentes, el timeout con respuesta parcial y la
 aclaración por ID ausente. No se verificó un despliegue en navegador.
-Queda pendiente ampliar el tracing por fuente en fase 4.
+Fase 4: tracing por fuente implementado en el mismo campo `events`. Distingue
+intentos, consultas omitidas y transiciones de recuperación; permite identificar
+respuestas parciales y ejecuciones fallidas. Pasaron 19 pruebas enfocadas y
+comprobaciones aisladas de concurrencia y fallo del almacenamiento. No se
+escribieron ni consultaron trazas reales de PostgreSQL en esta validación.
 
 Ampliación de tickets: además del estado, el soporte puede mostrar título,
 descripción, creación, última actualización, origen y categoría del mismo

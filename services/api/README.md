@@ -94,6 +94,29 @@ documentos para adivinar un estado o una cantidad. Si falta un identificador
 o hay varias coincidencias, solicita precisión: en el siguiente mensaje hay
 que volver a indicar qué ticket o producto se quiere consultar.
 
+### Cómo leer el recorrido del agente
+
+`GET /api/knowledge/traces?limit=1` devuelve la última traza disponible **del
+usuario autenticado**. Dentro de `events`, sigue `sequence` de menor a mayor:
+
+- `type: source`, `phase: started` identifica cada intento de consulta (`rag`,
+  `ticket` o `inventory`). El evento de cierre indica su resultado, por ejemplo
+  `found`, `timeout` o `not_found`. `skipped` significa que no hubo consulta,
+  por ejemplo porque faltó un identificador.
+- `type: transition` muestra las aristas recorridas. Si falla tickets pero hay
+  stock verificable, se observa `ticket → recover → inventory → compose`.
+- El último evento `type: run` distingue `success`, `partial` (hubo información
+  verificada y recuperación), `recovered` (solo aclaración o recuperación) y
+  `failed` (sin respuesta final).
+
+Los eventos no incluyen el JWT, el cuerpo de los tickets ni los mensajes de
+excepción. El registro conserva por separado la pregunta, los fragmentos RAG y
+la respuesta visible, como antes; una ejecución fallida guarda la respuesta
+vacía. No hace falta migrar la base: las trazas antiguas siguen siendo legibles,
+pero no contienen los nuevos eventos de fuente. Si PostgreSQL no está disponible,
+el backend registra una advertencia sin datos de la consulta y no sustituye la
+respuesta ni el error original del agente.
+
 ### Telemetría de solicitudes
 
 El middleware envía los eventos de finalización y error a persistencia en

@@ -70,19 +70,34 @@ class SupportRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_ticket_timeout_continues_to_inventory_without_rag(self) -> None:
         token = SecretStr("isolated-test-token")
         with (
+            patch("app.knowledge_base.traces.trace_repository.save") as save,
             patch("app.knowledge_base.pipeline.retrieve") as retrieve,
             patch("app.knowledge_base.pipeline.lookup_ticket", return_value=LookupFailure(outcome="timeout")) as ticket,
             patch("app.knowledge_base.pipeline.lookup_inventory", return_value=StockFound(
                 asset_id=7, sku="NX-1", name="Teclado", current_stock=0,
             )) as inventory,
         ):
-            answer = await aquery("¿En qué estado está el ticket 42 y hay stock del SKU NX-1?", bearer=token)
+            answer = await aquery("¿En qué estado está el ticket 42 y hay stock del SKU NX-1?", user_id=42, bearer=token)
             ticket.assert_awaited_once_with(TicketLookup(incident_id=42), token=token)
             inventory.assert_awaited_once_with(ProductBySku(sku="NX-1"), token=token)
             retrieve.assert_not_called()
             first, second = answer.splitlines()
             self.assertIn("no respondió a tiempo", first)
             self.assertIn("stock actual de 0 unidades", second)
+            events = save.call_args.kwargs["events"]
+            self.assertEqual([e["sequence"] for e in events], list(range(1, len(events) + 1)))
+            self.assertEqual(
+                [(e["source"], e.get("outcome")) for e in events if e["type"] == "source"],
+                [("ticket", None), ("ticket", "timeout"), ("inventory", None), ("inventory", "found")],
+            )
+            self.assertEqual(
+                [(e["source"], e["target"]) for e in events if e["type"] == "transition"],
+                [("__start__", "route"), ("route", "ticket"), ("ticket", "recover"),
+                 ("recover", "inventory"), ("inventory", "compose"), ("compose", "__end__")],
+            )
+            self.assertEqual(events[-1]["outcome"], "partial")
+            for private_value in (token.get_secret_value(), "NX-1", "Teclado"):
+                self.assertNotIn(private_value, str(events))
 
 
 if __name__ == "__main__":
