@@ -1,12 +1,27 @@
+import asyncio
+import logging
+from collections.abc import Awaitable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import Any, TypedDict
+from functools import partial
+from typing import Any, TypedDict, TypeVar
 
 from langgraph.graph import END, START, StateGraph
+from openai import OpenAIError
+from pydantic import SecretStr
+from qdrant_client.http.exceptions import ApiException
 
 from .documents import KnowledgeChunk
 from .generation import generate_answer
 from .retrieval import retrieve
+from .live_tools import lookup_inventory, lookup_ticket
+from .routing import RequestPart, plan_sources, ticket_fields
+from .tool_contracts import AmbiguousProduct, InventoryResult, LookupFailure, ProductById, ProductByName, ProductBySku, TicketLookup, TicketResult
+
+
+logger = logging.getLogger(__name__)
+_caller_token: ContextVar[SecretStr | None] = ContextVar("support_caller_token", default=None)
 
 
 _trace_events: ContextVar[list[dict[str, Any]] | None] = ContextVar(
@@ -14,17 +29,40 @@ _trace_events: ContextVar[list[dict[str, Any]] | None] = ContextVar(
 )
 
 
-def _record_node_event(node: str, phase: str, **details: Any) -> None:
+def _event(kind: str, **details: Any) -> None:
     events = _trace_events.get()
     if events is not None:
         events.append({
             "sequence": len(events) + 1,
-            "type": "node",
-            "node": node,
-            "phase": phase,
+            "type": kind,
             "timestamp": datetime.now(timezone.utc).isoformat(),
             **details,
         })
+
+
+def _record_node_event(node: str, phase: str, **details: Any) -> None:
+    _event("node", node=node, phase=phase, **details)
+
+
+@contextmanager
+def _attempt(source: str) -> Iterator[None]:
+    _event("source", source=source, phase="started")
+    try:
+        yield
+    except (Exception, asyncio.CancelledError) as exc:
+        _event("source", source=source, phase="failed", outcome="error", error_type=type(exc).__name__)
+        raise
+
+
+ToolResult = TypeVar("ToolResult", bound=TicketResult | InventoryResult)
+
+
+async def _observe_tool(source: str, call: Awaitable[ToolResult]) -> ToolResult:
+    with _attempt(source):
+        result = await call
+    _event("source", source=source, phase="failed" if isinstance(result, LookupFailure) else "completed",
+           outcome=result.outcome)
+    return result
 
 
 class KnowledgeState(TypedDict, total=False):
@@ -33,6 +71,9 @@ class KnowledgeState(TypedDict, total=False):
     question: str
     context_chunks: list[KnowledgeChunk]
     answer: str
+    requests: list[RequestPart]
+    parts: list[str]
+    problem: str
 
 
 def retrieve_context(state: KnowledgeState) -> KnowledgeState:
@@ -44,20 +85,12 @@ def retrieve_context(state: KnowledgeState) -> KnowledgeState:
         _record_node_event("retrieve_context", "failed", error_type=type(exc).__name__)
         raise
     _record_node_event("retrieve_context", "completed", result_count=len(chunks))
-    events = _trace_events.get()
-    if events is not None:
-        events.append({
-            "sequence": len(events) + 1,
-            "type": "transition",
-            "source": "retrieve_context",
-            "target": "generate_response",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
     return {"context_chunks": chunks}
 
 
 def generate_response(state: KnowledgeState) -> KnowledgeState:
     """Generate an answer from the question and retrieved chunks."""
+    _event("transition", source="retrieve_context", target="generate_response")
     _record_node_event("generate_response", "started")
     try:
         answer = generate_answer(
@@ -70,7 +103,7 @@ def generate_response(state: KnowledgeState) -> KnowledgeState:
     return {"answer": answer}
 
 
-def _build_graph():
+def _build_rag_graph():
     builder = StateGraph(KnowledgeState)
     builder.add_node("retrieve_context", retrieve_context)
     builder.add_node("generate_response", generate_response)
@@ -80,63 +113,186 @@ def _build_graph():
     return builder.compile()
 
 
-# Compile during module initialization so structural errors surface before
-# a request attempts to execute the workflow.
+_rag_graph = _build_rag_graph()
+
+
+def _route(state: KnowledgeState) -> KnowledgeState:
+    _event("transition", source=START, target="route")
+    return {"requests": plan_sources(state["question"]), "parts": [], "problem": ""}
+
+
+def _dispatch(state: KnowledgeState, *, origin: str) -> str:
+    target: str = state["requests"][0].source if state["requests"] else "compose"
+    if target == "clarify" or state.get("problem"):
+        target = "recover"
+    _event("transition", source=origin, target=target)
+    return target
+
+
+def _success(state: KnowledgeState, answer: str) -> KnowledgeState:
+    return {"requests": state["requests"][1:], "parts": [*state["parts"], answer], "problem": ""}
+
+
+def _document_answer(state: KnowledgeState) -> KnowledgeState:
+    try:
+        with _attempt("rag"):
+            result = _rag_graph.invoke({"question": state["requests"][0].text})
+    except (OpenAIError, ApiException, RuntimeError, ValueError, OSError):
+        if not state["parts"] and len(state["requests"]) == 1:
+            raise
+        return {"problem": "No he podido verificar la parte documental de la consulta."}
+    _event("source", source="rag", phase="completed", outcome="ok")
+    return {
+        **_success(state, result["answer"]),
+        "context_chunks": [*state.get("context_chunks", []), *result.get("context_chunks", [])],
+    }
+
+
+_ERROR_MESSAGES = {
+    "access_denied": "No tengo acceso para consultarlo con tu sesión.",
+    "not_found": "No se ha encontrado el recurso solicitado.",
+    "timeout": "El servicio no respondió a tiempo.",
+    "unavailable": "El servicio no está disponible.",
+    "invalid_response": "El servicio no devolvió datos que pueda verificar.",
+}
+_STATUS_NAMES = {
+    "open": "abierto", "in_progress": "en curso", "resolved": "resuelto", "discarded": "descartado"
+}
+_ORIGIN_NAMES = {"customer": "Cliente", "branch": "Sede", "internal": "Interno"}
+_CATEGORY_NAMES = {
+    "technical_failure": "Fallo técnico", "process_error": "Error de proceso",
+    "client_complaint": "Reclamación de cliente", "candidate_issue": "Incidencia de candidato",
+    "staff_issue": "Incidencia de personal", "sla_breach": "Incumplimiento de SLA",
+    "data_quality": "Calidad de datos", "other": "Otra",
+}
+
+
+async def _ticket_answer(state: KnowledgeState) -> KnowledgeState:
+    selector = state["requests"][0].selector
+    if not isinstance(selector, TicketLookup):
+        _event("source", source="ticket", phase="skipped", outcome="missing_identifier")
+        return {"problem": "Indica el ID numérico del ticket que quieres consultar."}
+    token = _caller_token.get()
+    if token is None or not token.get_secret_value().strip():
+        _event("source", source="ticket", phase="skipped", outcome="access_denied")
+        result = LookupFailure(outcome="access_denied")
+    else:
+        result = await _observe_tool("ticket", lookup_ticket(selector, token=token))
+    if isinstance(result, LookupFailure):
+        return {"problem": f"Ticket {selector.incident_id}: {_ERROR_MESSAGES[result.outcome]}"}
+    fields = ticket_fields(state["requests"][0].text)
+    if not fields or fields == ["status"]:
+        return _success(state, f"El ticket {result.incident_id} está {_STATUS_NAMES[result.status]}.")
+    values = {
+        "status": f"Estado: {_STATUS_NAMES[result.status]}",
+        "title": f"Título: {result.title}",
+        "description": f"Descripción: {result.description}",
+        "created_at": f"Creación: {result.created_at.isoformat(sep=' ', timespec='seconds')}",
+        "updated_at": f"Última actualización: {result.updated_at.isoformat(sep=' ', timespec='seconds')}",
+        "origin": f"Origen: {_ORIGIN_NAMES[result.origin]}",
+        "category": f"Categoría: {_CATEGORY_NAMES[result.category]}",
+    }
+    return _success(state, "\n".join([f"Ticket {result.incident_id}", *(values[key] for key in fields)]))
+
+
+async def _inventory_answer(state: KnowledgeState) -> KnowledgeState:
+    selector = state["requests"][0].selector
+    if not isinstance(selector, (ProductById, ProductBySku, ProductByName)):
+        _event("source", source="inventory", phase="skipped", outcome="missing_identifier")
+        return {"problem": "Indica el ID, SKU o nombre del producto que quieres consultar."}
+    token = _caller_token.get()
+    if token is None or not token.get_secret_value().strip():
+        _event("source", source="inventory", phase="skipped", outcome="access_denied")
+        result = LookupFailure(outcome="access_denied")
+    else:
+        result = await _observe_tool("inventory", lookup_inventory(selector, token=token))
+    if isinstance(result, LookupFailure):
+        return {"problem": f"Inventario: {_ERROR_MESSAGES[result.outcome]}"}
+    if isinstance(result, AmbiguousProduct):
+        candidates = "; ".join(f"{p.name} (ID {p.asset_id}, SKU {p.sku})" for p in result.candidates)
+        return {"problem": f"Hay varias coincidencias: {candidates}. Indica el ID del producto."}
+    quantity = int(result.current_stock) if result.current_stock.is_integer() else result.current_stock
+    return _success(state, f"{result.name} (SKU {result.sku}): stock actual de {quantity} unidades.")
+
+
+def _recover(state: KnowledgeState) -> KnowledgeState:
+    _record_node_event("recover", "completed", source=state["requests"][0].source)
+    return _success(state, state["problem"] or state["requests"][0].text)
+
+
+def _compose(state: KnowledgeState) -> KnowledgeState:
+    _event("transition", source="compose", target=END)
+    return {"answer": "\n".join(state["parts"])}
+
+
+def _build_graph():
+    builder = StateGraph(KnowledgeState)
+    builder.add_node("route", _route)
+    builder.add_node("rag", _document_answer)
+    builder.add_node("ticket", _ticket_answer)
+    builder.add_node("inventory", _inventory_answer)
+    builder.add_node("recover", _recover)
+    builder.add_node("compose", _compose)
+    routes = {name: name for name in ("rag", "ticket", "inventory", "compose", "recover")}
+    builder.add_edge(START, "route")
+    for source in ("route", "rag", "ticket", "inventory", "recover"):
+        builder.add_conditional_edges(source, partial(_dispatch, origin=source), routes)
+    builder.add_edge("compose", END)
+    return builder.compile()
+
+
 knowledge_graph = _build_graph()
 
 
 def query(question: str, *, user_id: int | None = None) -> str:
+    return asyncio.run(aquery(question, user_id=user_id))
+
+
+async def aquery(
+    question: str, *, user_id: int | None = None, bearer: SecretStr | None = None,
+) -> str:
     if not question.strip():
         raise ValueError("Question cannot be empty.")
 
     events: list[dict[str, Any]] = []
     token = _trace_events.set(events)
+    caller = _caller_token.set(bearer)
+    answer = ""
+    chunks: list[KnowledgeChunk] = []
     try:
-        result = knowledge_graph.invoke({"question": question})
-    except Exception as exc:
-        events.append({
-            "sequence": len(events) + 1,
-            "type": "run",
-            "phase": "failed",
-            "error_type": type(exc).__name__,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = await knowledge_graph.ainvoke({"question": question})
+        if not isinstance(result.get("answer"), str):
+            raise RuntimeError("Knowledge graph did not produce an answer.")
+        answer = result["answer"]
+        chunks = result.get("context_chunks", [])
+        recovered = any(e.get("node") == "recover" for e in events)
+        succeeded = any(e["type"] == "source" and e.get("outcome") in {"ok", "found"} for e in events)
+        outcome = ("partial" if succeeded else "recovered") if recovered else "success"
+        _event("run", phase="completed", outcome=outcome)
+        return answer
+    except (Exception, asyncio.CancelledError) as exc:
+        _event("run", phase="failed", outcome="failed", error_type=type(exc).__name__)
         raise
     finally:
+        _caller_token.reset(caller)
         _trace_events.reset(token)
-    events.append({
-        "sequence": len(events) + 1,
-        "type": "run",
-        "phase": "completed",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    })
-    answer = result.get("answer")
-    if not isinstance(answer, str):
-        raise RuntimeError("Knowledge graph did not produce an answer.")
+        if user_id is not None:
+            await _save_trace(user_id, question, chunks, answer, events)
 
-    # Direct callers without an authenticated principal retain the legacy API;
-    # HTTP queries always pass the authenticated user's ID and are traced.
-    if user_id is not None:
-        from .traces import TraceStorageUnavailable, trace_repository
 
-        chunks = result.get("context_chunks", [])
-        try:
-            trace_repository.save(
-                user_id,
-                question,
-                [
-                    {
-                        "point_id": chunk.point_id,
-                        "source_document": chunk.source_document,
-                        "section": chunk.section,
-                        "text": chunk.text,
-                    }
-                    for chunk in chunks
-                ],
-                answer,
-                events=events,
-            )
-        except TraceStorageUnavailable:
-            # Tracing must not make the existing support-answer path unavailable.
-            pass
-    return answer
+async def _save_trace(
+    user_id: int, question: str, chunks: list[KnowledgeChunk], answer: str, events: list[dict[str, Any]],
+) -> None:
+    from .traces import TraceStorageUnavailable, trace_repository
+
+    try:
+        await asyncio.to_thread(
+            trace_repository.save, user_id, question,
+            [
+                {"point_id": c.point_id, "source_document": c.source_document, "section": c.section, "text": c.text}
+                for c in chunks
+            ],
+            answer, events=events,
+        )
+    except TraceStorageUnavailable:
+        logger.warning("Support graph trace was not saved: trace storage unavailable")

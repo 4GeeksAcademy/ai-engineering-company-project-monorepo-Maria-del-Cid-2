@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from sqlalchemy import func, literal, select, union_all
 from sqlmodel import Session
 
@@ -46,9 +48,7 @@ def list_assets_with_stock(session: Session) -> list[tuple[Asset, float]]:
     return [(asset, float(stock)) for asset, stock in session.exec(statement).all()]
 
 
-def get_asset_with_stock(session: Session, asset_id: int) -> tuple[Asset, float] | None:
-    """Return one asset with its derived stock, or None when it does not exist."""
-
+def _asset_stock_statement():
     entry_total = (
         select(func.sum(AssetEntry.quantity))
         .where(AssetEntry.asset_id == Asset.id)
@@ -61,12 +61,30 @@ def get_asset_with_stock(session: Session, asset_id: int) -> tuple[Asset, float]
         .correlate(Asset)
         .scalar_subquery()
     )
-    statement = select(
+    return select(
         Asset,
         (func.coalesce(entry_total, 0.0) - func.coalesce(exit_total, 0.0)).label(
             "current_stock"
         ),
-    ).where(Asset.id == asset_id)
+    )
+
+
+def find_assets_with_stock(
+    session: Session, field: Literal["sku", "name"], value: str
+) -> list[tuple[Asset, float]]:
+    column = Asset.sku if field == "sku" else Asset.name
+    statement = (
+        _asset_stock_statement()
+        .where(func.lower(func.trim(column)) == func.lower(value.strip()))
+        .order_by(Asset.id)
+        .limit(10)
+    )
+    return [(asset, float(stock)) for asset, stock in session.exec(statement).all()]
+
+
+def get_asset_with_stock(session: Session, asset_id: int) -> tuple[Asset, float] | None:
+    """Return one asset with its derived stock, or None when it does not exist."""
+    statement = _asset_stock_statement().where(Asset.id == asset_id)
     result = session.exec(statement).first()
     if result is None:
         return None

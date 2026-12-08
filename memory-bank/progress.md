@@ -1,5 +1,48 @@
 # Progress â€” Nexova
 
+### Soporte LangGraph — lecturas operativas (fase 2)
+
+Estado posterior (fase 3): el endpoint autenticado ya ejecuta el grafo con
+rutas separadas para RAG, tickets e inventario. Conserva el contrato público
+del chat y pasa el JWT únicamente durante la petición. Comprobados con pruebas
+aisladas el orden de tres fuentes, el timeout con respuesta parcial y la
+aclaración por ID ausente. No se verificó un despliegue en navegador.
+Fase 4: tracing por fuente implementado en el mismo campo `events`. Distingue
+intentos, consultas omitidas y transiciones de recuperación; permite identificar
+respuestas parciales y ejecuciones fallidas. Pasaron 19 pruebas enfocadas y
+comprobaciones aisladas de concurrencia y fallo del almacenamiento. No se
+escribieron ni consultaron trazas reales de PostgreSQL en esta validación.
+
+Ampliación de tickets: además del estado, el soporte puede mostrar título,
+descripción, creación, última actualización, origen y categoría del mismo
+registro autenticado. La ficha completa se solicita explícitamente; preguntar
+solo por el estado no muestra los demás datos.
+
+Fase 5: **26 pruebas enfocadas y 15 subpruebas pasaron**. Cubren enrutamiento
+exclusivo y mixto, autenticación transmitida al adaptador, selección de campos
+del ticket, cero frente a ausencia, ambigüedad, consulta exacta sin caché,
+401/403/404/503, conexión rechazada, respuesta inválida y cancelación HTTP a
+los 3 segundos. La API local publicó la ruta de búsqueda en OpenAPI (200);
+los GET de detalle de tickets, inventario y trazas devolvieron 401 sin token.
+La comprobación manual autenticada confirmó en el backoffice, en Swagger y en
+la traza la consulta combinada de un ticket y un producto existentes. Los
+valores operativos y la respuesta registrada coinciden. El procedimiento
+reproducible está en el README de la API.
+
+Fase 6: añadida la guía para principiantes
+`docs/aprendiendo/aprendiendo-LangGraph-Herramientas.md`, con explicación de
+las seis fases, problemas y soluciones observados, límites de verificación y
+enlaces a código y pruebas. Enlazada desde el README de la API.
+
+- Implementados adaptadores HTTP GET para estado de incidentes y stock por
+  ID, SKU o nombre. La búsqueda de productos consulta movimientos actuales,
+  sin caché del listado. No hay escrituras ni indexación de datos operativos.
+- Verificación aislada: detalle y permisos de inventario, resolución exacta,
+  ambigüedad, stock cero, propagación del Bearer y cancelación ante demora
+  (3,01 s). No se verificaron credenciales ni datos de un despliegue en vivo.
+- Al cierre de la fase 2 el recorrido RAG seguía sin cambios; la conexión
+  al grafo y la recuperación se incorporaron en la fase 3.
+
 ### System Analytics — latencia tras reactivar Supabase
 
 - El primer informe tras reactivar el proyecto tardó 72,9 s, superando el

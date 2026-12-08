@@ -151,6 +151,7 @@ function IncidentRow({ incident, onUpdated }: { incident: Incident; onUpdated: (
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-black">{incident.title}</h3>
+            <span className="text-sm font-semibold text-brand-anthracite">Ticket ID: {incident.id}</span>
             <Badge className="bg-nexova-100 text-nexova-800">{INCIDENT_MANAGER_STATUS_LABELS[incident.status]}</Badge>
           </div>
           <p className="mt-1 text-sm text-brand-anthracite/65">{INCIDENT_MANAGER_CATEGORY_LABELS[incident.category]} · {INCIDENT_MANAGER_ORIGIN_LABELS[incident.origin]} · {INCIDENT_MANAGER_BRANCH_LABELS[incident.branch]}</p>

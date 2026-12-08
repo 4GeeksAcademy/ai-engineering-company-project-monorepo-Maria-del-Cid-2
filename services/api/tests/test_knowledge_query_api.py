@@ -5,6 +5,7 @@ from unittest.mock import patch
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.auth.dependencies import get_current_user, get_repository
 from app.main import app
@@ -17,6 +18,7 @@ class KnowledgeQueryApiTests(unittest.TestCase):
         self.user_override = lambda: self.user
         app.dependency_overrides[get_current_user] = self.user_override
         self.client = TestClient(app)
+        self.client.headers["Authorization"] = "Bearer unit-test"
 
     def tearDown(self) -> None:
         if self.previous_user_override is None:
@@ -24,7 +26,7 @@ class KnowledgeQueryApiTests(unittest.TestCase):
         else:
             app.dependency_overrides[get_current_user] = self.previous_user_override
 
-    @patch("app.knowledge_base.router.query")
+    @patch("app.knowledge_base.router.aquery")
     def test_query_endpoint_returns_only_generated_answer(self, query_mock) -> None:
         query_mock.return_value = "La tarifa estándar es del 22%."
 
@@ -35,9 +37,11 @@ class KnowledgeQueryApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"answer": "La tarifa estándar es del 22%."})
-        query_mock.assert_called_once_with("¿Cuál es la tarifa estándar?", user_id=42)
+        query_mock.assert_awaited_once_with(
+            "¿Cuál es la tarifa estándar?", user_id=42, bearer=SecretStr("unit-test")
+        )
 
-    @patch("app.knowledge_base.router.query", side_effect=RuntimeError("secret traceback detail"))
+    @patch("app.knowledge_base.router.aquery", side_effect=RuntimeError("secret traceback detail"))
     def test_query_endpoint_hides_internal_failure_details(self, query_mock) -> None:
         response = self.client.post(
             "/api/knowledge/query",
@@ -51,7 +55,7 @@ class KnowledgeQueryApiTests(unittest.TestCase):
         )
         self.assertNotIn("secret traceback detail", response.text)
 
-    @patch("app.knowledge_base.router.query")
+    @patch("app.knowledge_base.router.aquery")
     def test_query_endpoint_rejects_blank_question(self, query_mock) -> None:
         response = self.client.post(
             "/api/knowledge/query",
@@ -62,6 +66,7 @@ class KnowledgeQueryApiTests(unittest.TestCase):
         query_mock.assert_not_called()
 
     def test_query_endpoint_requires_authenticated_user(self) -> None:
+        del self.client.headers["Authorization"]
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides[get_repository] = lambda: None
         try:
@@ -88,6 +93,7 @@ class KnowledgeQueryApiTests(unittest.TestCase):
         list_mock.assert_called_once_with(42, limit=10)
 
     def test_traces_endpoint_requires_authenticated_user(self) -> None:
+        del self.client.headers["Authorization"]
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides[get_repository] = lambda: None
         try:

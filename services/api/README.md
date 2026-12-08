@@ -59,6 +59,94 @@ El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
 delegará la lógica en `app.knowledge_base.query()`; no expone fragmentos,
 payloads, puntuaciones ni resultados de Qdrant.
 
+### Herramientas de consulta del agente de soporte
+
+Los adaptadores asíncronos de `app.knowledge_base.live_tools` hacen únicamente
+GET con el Bearer del solicitante. El destino interno `SUPPORT_API_BASE_URL`
+es `http://127.0.0.1:8000` por defecto (también dentro del contenedor backend).
+Si se usa otro puerto local, configura el origen del backend en el servidor,
+nunca a partir de la pregunta o del header `Host`. Usa HTTPS si el JWT sale
+del host. No se siguen redirecciones ni se usan proxies del entorno.
+
+- Ticket: el agente consulta `GET /api/incidents/{incident_id}` y puede responder
+  con el estado, título, descripción, fecha de creación, última actualización,
+  origen y categoría. Por ejemplo: «¿Cuándo se creó el ticket 42 y cuál es su
+  origen?». «Ficha del ticket 42» muestra todos estos campos. La respuesta se
+  forma a partir del registro del gestor, sin enviar la descripción al modelo.
+- Producto: `GET /api/inventory/products/{asset_id}` por ID, o
+  `GET /api/inventory/products/lookup?field=sku&value=...` por SKU (`field=name`
+  por nombre). La búsqueda compara el texto completo sin distinguir mayúsculas
+  y recorta espacios exteriores. Devuelve hasta diez coincidencias, sin usar la
+  caché del listado; calcula el stock con los movimientos actuales.
+- Cada herramienta tiene un plazo total de 3 segundos para la lectura HTTP.
+  Los adaptadores distinguen ausencia, falta de acceso, timeout, servicio no
+  disponible y respuesta inválida. Una coincidencia ambigua no se elige
+  automáticamente y cero unidades no significa producto inexistente.
+
+El chat usa el mismo `POST /api/knowledge/query` y sigue recibiendo `answer`.
+El grafo de soporte decide con reglas locales en español: las preguntas de
+políticas van al RAG, el estado de un ticket al gestor de incidentes y el
+stock al inventario. Por ejemplo: «¿En qué estado está el ticket 42 y hay
+stock del SKU NX-1?». Sustituye el ID y el SKU por valores de tu entorno.
+Solo la parte documental se envía al generador. Si una lectura falla, el
+grafo indica qué no pudo verificar y continúa con las otras partes; no usa
+documentos para adivinar un estado o una cantidad. Si falta un identificador
+o hay varias coincidencias, solicita precisión: en el siguiente mensaje hay
+que volver a indicar qué ticket o producto se quiere consultar.
+
+Para una explicación por fases y sin tecnicismos, consulta
+[Aprendiendo LangGraph: herramientas](../../docs/aprendiendo/aprendiendo-LangGraph-Herramientas.md).
+
+### Cómo leer el recorrido del agente
+
+`GET /api/knowledge/traces?limit=1` devuelve la última traza disponible **del
+usuario autenticado**. Dentro de `events`, sigue `sequence` de menor a mayor:
+
+- `type: source`, `phase: started` identifica cada intento de consulta (`rag`,
+  `ticket` o `inventory`). El evento de cierre indica su resultado, por ejemplo
+  `found`, `timeout` o `not_found`. `skipped` significa que no hubo consulta,
+  por ejemplo porque faltó un identificador.
+- `type: transition` muestra las aristas recorridas. Si falla tickets pero hay
+  stock verificable, se observa `ticket → recover → inventory → compose`.
+- El último evento `type: run` distingue `success`, `partial` (hubo información
+  verificada y recuperación), `recovered` (solo aclaración o recuperación) y
+  `failed` (sin respuesta final).
+
+Los eventos no incluyen el JWT, el cuerpo de los tickets ni los mensajes de
+excepción. El registro conserva por separado la pregunta, los fragmentos RAG y
+la respuesta visible, como antes; una ejecución fallida guarda la respuesta
+vacía. No hace falta migrar la base: las trazas antiguas siguen siendo legibles,
+pero no contienen los nuevos eventos de fuente. Si PostgreSQL no está disponible,
+el backend registra una advertencia sin datos de la consulta y no sustituye la
+respuesta ni el error original del agente.
+
+### Verificación del agente: offline y en vivo
+
+Las evals en `tests/pipelines/` ejecutan el grafo compilado. En
+`test_support_tool_http.py` se sustituye **solo el transporte HTTP**: las tools
+construyen los GET y procesan los datos y errores como en el backend. Una
+lectura lenta comprueba que la petición se cancela tras 3 segundos. La prueba
+de `tests/test_inventory_api.py` para búsqueda exacta comprueba la ruta con una
+base temporal y el listado cacheado. Estas pruebas no acreditan el despliegue.
+
+Para comprobar la integración en vivo, en un entorno autorizado y con la misma
+cuenta para todas las operaciones:
+
+1. En `/docs`, usa **Authorize** y consulta `GET /api/incidents/{incident_id}`
+   y `GET /api/inventory/products/{asset_id}` con IDs existentes. Anota el
+   estado y `current_stock`; no crees registros para probar.
+2. Desde el chat pregunta «¿En qué estado está el ticket 42 y qué stock hay del
+   producto 7?», sustituyendo **ambos** IDs. Compara los dos valores con los
+   GET del paso anterior; si discrepan, vuelve a leer los detalles para
+   descartar un cambio concurrente. La pregunta genera una traza normal.
+3. En Swagger consulta `GET /api/knowledge/traces?limit=5`. Identifica la
+   entrada **nueva** por `question`, `created_at` y `answer`, no solo por su
+   posición en la lista. Dentro de `events`, los eventos `source` con fase
+   `started` deben ser `ticket` y `inventory`, en ese orden y sin `rag`;
+   ambos cierres deben indicar `found` y el último evento debe indicar `success`.
+   Si no aparece la entrada o el endpoint devuelve `503`, no des por verificada
+   la persistencia. No compartas credenciales, JWT ni descripciones de tickets.
+
 ### Telemetría de solicitudes
 
 El middleware envía los eventos de finalización y error a persistencia en

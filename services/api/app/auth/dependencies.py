@@ -22,7 +22,7 @@ from .security import decode_access_token
 # sin token (o con token inválido), FastAPI/OAuth2 responde con 401
 # y el header WWW-Authenticate: Bearer.
 
-_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
 def get_repository() -> UserRepository:
@@ -40,7 +40,7 @@ def get_repository() -> UserRepository:
 
 
 def get_current_user(
-    token: str = Depends(_oauth2_scheme),
+    token: str = Depends(oauth2_scheme),
     repository: UserRepository = Depends(get_repository),
 ) -> User:
     """Dependencia FastAPI que devuelve el usuario autenticado.

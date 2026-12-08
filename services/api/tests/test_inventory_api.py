@@ -107,6 +107,18 @@ class InventoryApiTests(unittest.TestCase):
         self.assertEqual(self.client.get(f"/api/inventory/products/{asset.id}").json()["current_stock"], 0)
         self.assertEqual(self.client.get("/api/inventory/products/999").status_code, 404)
 
+    def test_exact_lookup_sees_new_matches_without_using_cached_list(self) -> None:
+        first = self.add_asset()
+        self.assertEqual(len(self.client.get("/api/inventory/products").json()), 1)
+        second = self.add_asset(name=" Laptop ", sku="LAP-2")
+        path = "/api/inventory/products/lookup"
+        by_name = self.client.get(path, params={"field": "name", "value": "laptop"})
+        self.assertEqual(by_name.status_code, 200)
+        self.assertEqual([row["id"] for row in by_name.json()], [first.id, second.id])
+        by_sku = self.client.get(path, params={"field": "sku", "value": " lap-2 "})
+        self.assertEqual([row["id"] for row in by_sku.json()], [second.id])
+        self.assertEqual(self.client.get(path, params={"field": "name", "value": "lap"}).json(), [])
+
     def test_orders_are_discriminated_entry_and_exit_variants(self) -> None:
         asset = self.add_asset()
         with Session(self.engine) as session:
