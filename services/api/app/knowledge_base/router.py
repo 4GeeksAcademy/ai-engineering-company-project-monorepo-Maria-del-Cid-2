@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.auth.dependencies import get_current_user
+from pydantic import SecretStr
+
+from app.auth.dependencies import get_current_user, oauth2_scheme
 from app.auth.models import User
-from app.knowledge_base.pipeline import query
+from app.knowledge_base.pipeline import aquery
 from app.knowledge_base.schemas import (
     KnowledgeQueryRequest,
     KnowledgeQueryResponse,
@@ -17,12 +19,13 @@ router = APIRouter(
 
 
 @router.post("/query", response_model=KnowledgeQueryResponse)
-def post_knowledge_query(
+async def post_knowledge_query(
     payload: KnowledgeQueryRequest,
     current_user: User = Depends(get_current_user),
+    token: str = Depends(oauth2_scheme),
 ) -> KnowledgeQueryResponse:
     try:
-        answer = query(payload.question, user_id=current_user.id)
+        answer = await aquery(payload.question, user_id=current_user.id, bearer=SecretStr(token))
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

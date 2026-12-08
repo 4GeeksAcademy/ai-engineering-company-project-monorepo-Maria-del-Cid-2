@@ -60,6 +60,9 @@ existing backoffice navigation, form controls, and API error messages.
 
 ## Incident Manager
 
+Each incident card shows **Ticket ID** beside its title. Use that number when
+asking the support agent for the ticket's current status.
+
 The protected `/incidents/manager` route uses the same Nexova client and API
 base as Supplier Directory. Set `NEXT_PUBLIC_NEXOVA_API_BASE` to the FastAPI
 origin plus `/api` when the API is not available at its local default:

@@ -1,10 +1,11 @@
 """Inputs and minimal results for live, read-only support lookups."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.incidents.manager_models import IncidentStatus
+from app.incidents.manager_models import IncidentCategory, IncidentOrigin, IncidentStatus
 
 
 class ToolContract(BaseModel):
@@ -38,6 +39,12 @@ class TicketFound(ToolContract):
     outcome: Literal["found"] = "found"
     incident_id: PositiveId
     status: IncidentStatus
+    title: NonBlank
+    description: NonBlank
+    origin: IncidentOrigin
+    category: IncidentCategory
+    created_at: datetime
+    updated_at: datetime
 
 
 class ProductIdentity(ToolContract):

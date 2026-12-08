@@ -8,6 +8,7 @@ from langgraph.graph import END, START
 from app.knowledge_base.documents import KnowledgeChunk
 from app.knowledge_base.pipeline import (
     generate_response,
+    _rag_graph,
     knowledge_graph,
     query,
     retrieve_context,
@@ -17,7 +18,7 @@ from app.knowledge_base.pipeline import (
 class KnowledgeGraphTests(unittest.TestCase):
     def test_graph_is_compiled_and_has_expected_nodes_and_edges(self) -> None:
         self.assertTrue(hasattr(knowledge_graph, "invoke"))
-        graph = knowledge_graph.get_graph()
+        graph = _rag_graph.get_graph()
         self.assertEqual(
             {name for name in graph.nodes if name not in {START, END}},
             {"retrieve_context", "generate_response"},
@@ -115,7 +116,7 @@ class KnowledgeGraphTests(unittest.TestCase):
         )
 
     def test_empty_question_fails_before_graph_execution(self) -> None:
-        with patch("app.knowledge_base.pipeline.knowledge_graph.invoke") as invoke_mock:
+        with patch("app.knowledge_base.pipeline.knowledge_graph.ainvoke") as invoke_mock:
             with self.assertRaisesRegex(ValueError, "cannot be empty"):
                 query("   ")
         invoke_mock.assert_not_called()

@@ -59,6 +59,41 @@ El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
 delegará la lógica en `app.knowledge_base.query()`; no expone fragmentos,
 payloads, puntuaciones ni resultados de Qdrant.
 
+### Herramientas de consulta del agente de soporte
+
+Los adaptadores asíncronos de `app.knowledge_base.live_tools` hacen únicamente
+GET con el Bearer del solicitante. El destino interno `SUPPORT_API_BASE_URL`
+es `http://127.0.0.1:8000` por defecto (también dentro del contenedor backend).
+Si se usa otro puerto local, configura el origen del backend en el servidor,
+nunca a partir de la pregunta o del header `Host`. Usa HTTPS si el JWT sale
+del host. No se siguen redirecciones ni se usan proxies del entorno.
+
+- Ticket: el agente consulta `GET /api/incidents/{incident_id}` y puede responder
+  con el estado, título, descripción, fecha de creación, última actualización,
+  origen y categoría. Por ejemplo: «¿Cuándo se creó el ticket 42 y cuál es su
+  origen?». «Ficha del ticket 42» muestra todos estos campos. La respuesta se
+  forma a partir del registro del gestor, sin enviar la descripción al modelo.
+- Producto: `GET /api/inventory/products/{asset_id}` por ID, o
+  `GET /api/inventory/products/lookup?field=sku&value=...` por SKU (`field=name`
+  por nombre). La búsqueda compara el texto completo sin distinguir mayúsculas
+  y recorta espacios exteriores. Devuelve hasta diez coincidencias, sin usar la
+  caché del listado; calcula el stock con los movimientos actuales.
+- Cada herramienta tiene un plazo total de 3 segundos para la lectura HTTP.
+  Los adaptadores distinguen ausencia, falta de acceso, timeout, servicio no
+  disponible y respuesta inválida. Una coincidencia ambigua no se elige
+  automáticamente y cero unidades no significa producto inexistente.
+
+El chat usa el mismo `POST /api/knowledge/query` y sigue recibiendo `answer`.
+El grafo de soporte decide con reglas locales en español: las preguntas de
+políticas van al RAG, el estado de un ticket al gestor de incidentes y el
+stock al inventario. Por ejemplo: «¿En qué estado está el ticket 42 y hay
+stock del SKU NX-1?». Sustituye el ID y el SKU por valores de tu entorno.
+Solo la parte documental se envía al generador. Si una lectura falla, el
+grafo indica qué no pudo verificar y continúa con las otras partes; no usa
+documentos para adivinar un estado o una cantidad. Si falta un identificador
+o hay varias coincidencias, solicita precisión: en el siguiente mensaje hay
+que volver a indicar qué ticket o producto se quiere consultar.
+
 ### Telemetría de solicitudes
 
 El middleware envía los eventos de finalización y error a persistencia en

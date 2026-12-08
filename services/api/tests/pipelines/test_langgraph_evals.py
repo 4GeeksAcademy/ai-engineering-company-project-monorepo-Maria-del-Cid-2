@@ -5,8 +5,11 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+from pydantic import SecretStr
+
 from app.knowledge_base.documents import KnowledgeChunk
-from app.knowledge_base.pipeline import knowledge_graph
+from app.knowledge_base.pipeline import aquery, knowledge_graph
+from app.knowledge_base.tool_contracts import LookupFailure, ProductBySku, StockFound, TicketLookup
 
 
 class KnowledgeGraphEvaluationTests(unittest.TestCase):
@@ -48,6 +51,38 @@ class KnowledgeGraphEvaluationTests(unittest.TestCase):
 
         self.assertEqual(result["answer"], "Respuesta basada en contexto")
         generate_mock.assert_called_once_with("¿Pregunta sin contexto?", [])
+
+
+class SupportRoutingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_policy_about_incidents_reads_only_documents(self) -> None:
+        question = "¿Cuál es la política de incidencias?"
+        with (
+            patch("app.knowledge_base.pipeline.retrieve", return_value=[]) as retrieve,
+            patch("app.knowledge_base.pipeline.generate_answer", return_value="Respuesta documental."),
+            patch("app.knowledge_base.pipeline.lookup_ticket") as ticket,
+            patch("app.knowledge_base.pipeline.lookup_inventory") as inventory,
+        ):
+            self.assertEqual(await aquery(question), "Respuesta documental.")
+            retrieve.assert_called_once_with(question)
+            ticket.assert_not_called()
+            inventory.assert_not_called()
+
+    async def test_ticket_timeout_continues_to_inventory_without_rag(self) -> None:
+        token = SecretStr("isolated-test-token")
+        with (
+            patch("app.knowledge_base.pipeline.retrieve") as retrieve,
+            patch("app.knowledge_base.pipeline.lookup_ticket", return_value=LookupFailure(outcome="timeout")) as ticket,
+            patch("app.knowledge_base.pipeline.lookup_inventory", return_value=StockFound(
+                asset_id=7, sku="NX-1", name="Teclado", current_stock=0,
+            )) as inventory,
+        ):
+            answer = await aquery("¿En qué estado está el ticket 42 y hay stock del SKU NX-1?", bearer=token)
+            ticket.assert_awaited_once_with(TicketLookup(incident_id=42), token=token)
+            inventory.assert_awaited_once_with(ProductBySku(sku="NX-1"), token=token)
+            retrieve.assert_not_called()
+            first, second = answer.splitlines()
+            self.assertIn("no respondió a tiempo", first)
+            self.assertIn("stock actual de 0 unidades", second)
 
 
 if __name__ == "__main__":

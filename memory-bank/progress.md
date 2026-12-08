@@ -1,5 +1,28 @@
 # Progress â€” Nexova
 
+### Soporte LangGraph — lecturas operativas (fase 2)
+
+Estado posterior (fase 3): el endpoint autenticado ya ejecuta el grafo con
+rutas separadas para RAG, tickets e inventario. Conserva el contrato público
+del chat y pasa el JWT únicamente durante la petición. Comprobados con pruebas
+aisladas el orden de tres fuentes, el timeout con respuesta parcial y la
+aclaración por ID ausente. No se verificó un despliegue en navegador.
+Queda pendiente ampliar el tracing por fuente en fase 4.
+
+Ampliación de tickets: además del estado, el soporte puede mostrar título,
+descripción, creación, última actualización, origen y categoría del mismo
+registro autenticado. La ficha completa se solicita explícitamente; preguntar
+solo por el estado no muestra los demás datos.
+
+- Implementados adaptadores HTTP GET para estado de incidentes y stock por
+  ID, SKU o nombre. La búsqueda de productos consulta movimientos actuales,
+  sin caché del listado. No hay escrituras ni indexación de datos operativos.
+- Verificación aislada: detalle y permisos de inventario, resolución exacta,
+  ambigüedad, stock cero, propagación del Bearer y cancelación ante demora
+  (3,01 s). No se verificaron credenciales ni datos de un despliegue en vivo.
+- Al cierre de la fase 2 el recorrido RAG seguía sin cambios; la conexión
+  al grafo y la recuperación se incorporaron en la fase 3.
+
 ### System Analytics — latencia tras reactivar Supabase
 
 - El primer informe tras reactivar el proyecto tardó 72,9 s, superando el

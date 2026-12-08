@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlmodel import Session
 
@@ -24,6 +24,7 @@ from app.inventory.operations import (
     create_inventory_regularization,
 )
 from app.inventory.queries import (
+    find_assets_with_stock,
     get_asset_with_stock,
     list_assets_with_stock,
     list_inventory_orders,
@@ -104,6 +105,19 @@ def get_inventory_products(session: SessionDependency) -> list[AssetWithStockRes
     ]
     _products_cache.set("list", result)
     return result
+
+
+@router.get("/products/lookup", response_model=list[AssetWithStockResponse])
+def lookup_inventory_products(
+    field: Literal["sku", "name"],
+    value: Annotated[str, Query(min_length=1, pattern=r"\S")],
+    session: SessionDependency,
+) -> list[AssetWithStockResponse]:
+    """Return up to ten exact matches with current stock, bypassing the list cache."""
+    return [
+        _asset_response(asset, stock)
+        for asset, stock in find_assets_with_stock(session, field, value)
+    ]
 
 
 @router.get(
