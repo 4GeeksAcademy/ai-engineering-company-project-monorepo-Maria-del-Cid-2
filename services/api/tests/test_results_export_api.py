@@ -1,46 +1,59 @@
-"""Tests for the Unit 8 latest-result CSV endpoint."""
+"""Tests for task-scoped asynchronous analysis CSV exports."""
 
 import csv
 import io
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-import app.main as main_module
 from app.main import app
 
 
 ROOT = Path(__file__).parents[3]
 DATASET = ROOT / "scripts" / "incidents-nexova.csv"
+TASK_ID = "8fa7f66f-bad9-4585-ae8d-bb19e2b38666"
+RESULT = {
+    "total_records": 100,
+    "valid_records": 96,
+    "invalid_records": 4,
+    "by_category": {"ACCESS": 30},
+    "by_status": {"OPEN": 40},
+    "satisfaction_distribution": {"4": 10},
+    "average_satisfaction": 3.84,
+    "invalid_by_type": {"missing_client_company": 4},
+}
 
 
-class LatestResultExportApiTests(unittest.TestCase):
+class TaskResultExportApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.client = TestClient(app)
         cls.csv_bytes = DATASET.read_bytes()
 
-    def setUp(self) -> None:
-        main_module._latest_result = None
-
-    def post_csv(self, content: bytes):
-        return self.client.post(
-            "/api/incidents/analyze",
-            files={"file": ("incidents.csv", content, "text/csv")},
-        )
-
-    def test_export_before_analysis_returns_not_found(self) -> None:
-        response = self.client.get("/api/incidents/results/export")
+    @patch("app.main.AsyncResult")
+    def test_export_before_task_completion_returns_not_found(self, async_result) -> None:
+        async_result.return_value.state = "PENDING"
+        response = self.client.get(f"/api/incidents/tasks/{TASK_ID}/export")
 
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json()["detail"], "No analysis result available")
+        self.assertEqual(response.json()["detail"], "Completed analysis result not found")
 
-    def test_post_then_get_returns_latest_aggregate_csv(self) -> None:
-        post_response = self.post_csv(self.csv_bytes)
-        self.assertEqual(post_response.status_code, 200)
+    @patch("app.main.analyze_incidents_task.apply_async")
+    def test_upload_is_accepted_then_task_result_exports_as_csv(self, enqueue) -> None:
+        enqueue.return_value.id = TASK_ID
+        accepted = self.client.post(
+            "/api/incidents/analyze",
+            files={"file": ("incidents.csv", self.csv_bytes, "text/csv")},
+        )
+        self.assertEqual(accepted.status_code, 202)
+        self.assertEqual(accepted.json(), {"task_id": TASK_ID})
 
-        response = self.client.get("/api/incidents/results/export")
+        with patch("app.main.AsyncResult") as async_result:
+            async_result.return_value.state = "SUCCESS"
+            async_result.return_value.result = RESULT
+            response = self.client.get(f"/api/incidents/tasks/{TASK_ID}/export")
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.headers["content-type"].startswith("text/csv"))
@@ -54,13 +67,14 @@ class LatestResultExportApiTests(unittest.TestCase):
             rows,
         )
 
-    def test_export_contains_all_aggregate_dimensions(self) -> None:
-        self.post_csv(self.csv_bytes)
-        response = self.client.get("/api/incidents/results/export")
+    @patch("app.main.AsyncResult")
+    def test_export_contains_all_aggregate_dimensions(self, async_result) -> None:
+        async_result.return_value.state = "SUCCESS"
+        async_result.return_value.result = RESULT
+        response = self.client.get(f"/api/incidents/tasks/{TASK_ID}/export")
 
         self.assertEqual(response.status_code, 200)
-        rows = list(csv.DictReader(io.StringIO(response.text)))
-        metrics = {row["metric"] for row in rows}
+        metrics = {row["metric"] for row in csv.DictReader(io.StringIO(response.text))}
         self.assertTrue({
             "records_by_category",
             "records_by_status",
@@ -68,33 +82,33 @@ class LatestResultExportApiTests(unittest.TestCase):
             "invalid_by_type",
         }.issubset(metrics))
 
-    def test_export_contains_no_sensitive_or_raw_fields(self) -> None:
-        self.post_csv(self.csv_bytes)
-        response = self.client.get("/api/incidents/results/export")
+    @patch("app.main.AsyncResult")
+    def test_export_contains_no_sensitive_or_raw_fields(self, async_result) -> None:
+        async_result.return_value.state = "SUCCESS"
+        async_result.return_value.result = RESULT
+        response = self.client.get(f"/api/incidents/tasks/{TASK_ID}/export")
 
-        self.assertNotIn("customer_email", response.text)
-        self.assertNotIn("@", response.text)
-        self.assertNotIn("ticket_id", response.text)
-        self.assertNotIn("description", response.text)
+        for sensitive in ("customer_email", "@", "ticket_id", "description"):
+            self.assertNotIn(sensitive, response.text)
 
-    def test_second_post_replaces_latest_result(self) -> None:
-        first = self.post_csv(self.csv_bytes)
-        self.assertEqual(first.status_code, 200)
-        replacement = (
-            b"ticket_id,date,client_company,category,description,agent_id,status,"
-            b"customer_email,satisfaction_score\n"
-            b"NXV-000002,2024-01-18,Acme,ACCESS,Valid issue,AGT-08,OPEN,"
-            b"person@example.com,\n"
+    @patch("app.main.analyze_incidents_task.apply_async")
+    def test_each_upload_is_exported_by_its_own_task_id(self, enqueue) -> None:
+        enqueue.side_effect = [
+            type("Task", (), {"id": TASK_ID})(),
+            type("Task", (), {"id": "91fefbd0-d141-4c90-8d55-32242af8b260"})(),
+        ]
+        first = self.client.post(
+            "/api/incidents/analyze",
+            files={"file": ("first.csv", self.csv_bytes, "text/csv")},
         )
-        second = self.post_csv(replacement)
-        self.assertEqual(second.status_code, 200)
+        second = self.client.post(
+            "/api/incidents/analyze",
+            files={"file": ("second.csv", self.csv_bytes, "text/csv")},
+        )
 
-        response = self.client.get("/api/incidents/results/export")
-        rows = list(csv.DictReader(io.StringIO(response.text)))
-        self.assertIn({"metric": "total_records", "dimension": "all", "value": "1"}, rows)
-        self.assertIn({"metric": "valid_records", "dimension": "all", "value": "1"}, rows)
-        self.assertIn({"metric": "invalid_records", "dimension": "all", "value": "0"}, rows)
-        self.assertNotIn("person@example.com", response.text)
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(second.status_code, 202)
+        self.assertNotEqual(first.json()["task_id"], second.json()["task_id"])
 
 
 if __name__ == "__main__":

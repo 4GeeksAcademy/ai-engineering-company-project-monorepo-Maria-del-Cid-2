@@ -21,9 +21,14 @@ def post_knowledge_query(
     payload: KnowledgeQueryRequest,
     current_user: User = Depends(get_current_user),
 ) -> KnowledgeQueryResponse:
-    return KnowledgeQueryResponse(
-        answer=query(payload.question, user_id=current_user.id)
-    )
+    try:
+        answer = query(payload.question, user_id=current_user.id)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The knowledge agent could not complete the request.",
+        ) from exc
+    return KnowledgeQueryResponse(answer=answer)
 
 
 @router.get("/traces")

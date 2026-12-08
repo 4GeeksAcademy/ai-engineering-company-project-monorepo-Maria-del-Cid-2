@@ -37,6 +37,20 @@ class KnowledgeQueryApiTests(unittest.TestCase):
         self.assertEqual(response.json(), {"answer": "La tarifa estándar es del 22%."})
         query_mock.assert_called_once_with("¿Cuál es la tarifa estándar?", user_id=42)
 
+    @patch("app.knowledge_base.router.query", side_effect=RuntimeError("secret traceback detail"))
+    def test_query_endpoint_hides_internal_failure_details(self, query_mock) -> None:
+        response = self.client.post(
+            "/api/knowledge/query",
+            json={"question": "¿Cuál es la tarifa estándar?"},
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(
+            response.json(),
+            {"detail": "The knowledge agent could not complete the request."},
+        )
+        self.assertNotIn("secret traceback detail", response.text)
+
     @patch("app.knowledge_base.router.query")
     def test_query_endpoint_rejects_blank_question(self, query_mock) -> None:
         response = self.client.post(
