@@ -17,7 +17,8 @@ RUN uv pip install --system \
     "celery>=5.7.0" \
     "flower>=2.2.0" \
     "qdrant-client>=1.20.0" \
-    "openai>=3.65.0"
+    "openai>=3.65.0" \
+    "langgraph>=1.2.25"
 
 COPY services/api /app/services/api
 

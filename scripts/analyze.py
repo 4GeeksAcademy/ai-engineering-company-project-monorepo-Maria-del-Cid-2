@@ -60,22 +60,22 @@ def _print_report(source: Path, result: object) -> None:
     print("=" * 60)
     print()
     print(f"TOTAL RECORDS IN FILE .......... {result.total_records}")
-    print(f"  ├─ Valid records ................ {result.valid_records}")
-    print(f"  └─ Invalid / incomplete .......... {result.invalid_records}")
+    print(f"  |- Valid records ................ {result.valid_records}")
+    print(f"  `- Invalid / incomplete .......... {result.invalid_records}")
     print()
     print("INVALID RECORDS BREAKDOWN")
     for code, count in result.invalid_by_type.items():
-        print(f"  ├─ {code.value} ........ {count}")
+        print(f"  |- {code.value} ........ {count}")
     print()
     print("BREAKDOWN BY CATEGORY (valid records)")
     for category, count in result.by_category.items():
         percentage = count / result.valid_records * 100 if result.valid_records else 0
-        print(f"  ├─ {category.value} ........ {count} ({percentage:.1f}%)")
+        print(f"  |- {category.value} ........ {count} ({percentage:.1f}%)")
     print()
     print("BREAKDOWN BY STATUS (valid records)")
     for status, count in result.by_status.items():
         percentage = count / result.valid_records * 100 if result.valid_records else 0
-        print(f"  ├─ {status.value} ........ {count} ({percentage:.1f}%)")
+        print(f"  |- {status.value} ........ {count} ({percentage:.1f}%)")
     print()
     print("SATISFACTION INDEX (closed tickets)")
     scored = sum(result.satisfaction_distribution.values())
@@ -83,7 +83,7 @@ def _print_report(source: Path, result: object) -> None:
     average = "N/A" if result.average_satisfaction is None else f"{result.average_satisfaction:.2f} / 5.00"
     print(f"  Average score: {average}")
     for score, count in result.satisfaction_distribution.items():
-        print(f"  ├─ Score {score} ................ {count}")
+        print(f"  |- Score {score} ................ {count}")
     print()
     print("=" * 60)
 

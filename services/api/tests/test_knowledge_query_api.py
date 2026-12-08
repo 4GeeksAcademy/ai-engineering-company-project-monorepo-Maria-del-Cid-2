@@ -13,7 +13,8 @@ from app.main import app
 class KnowledgeQueryApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.previous_user_override = app.dependency_overrides.get(get_current_user)
-        self.user_override = lambda: object()
+        self.user = type("AuthenticatedUser", (), {"id": 42})()
+        self.user_override = lambda: self.user
         app.dependency_overrides[get_current_user] = self.user_override
         self.client = TestClient(app)
 
@@ -34,7 +35,21 @@ class KnowledgeQueryApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"answer": "La tarifa estándar es del 22%."})
-        query_mock.assert_called_once_with("¿Cuál es la tarifa estándar?")
+        query_mock.assert_called_once_with("¿Cuál es la tarifa estándar?", user_id=42)
+
+    @patch("app.knowledge_base.router.query", side_effect=RuntimeError("secret traceback detail"))
+    def test_query_endpoint_hides_internal_failure_details(self, query_mock) -> None:
+        response = self.client.post(
+            "/api/knowledge/query",
+            json={"question": "¿Cuál es la tarifa estándar?"},
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(
+            response.json(),
+            {"detail": "The knowledge agent could not complete the request."},
+        )
+        self.assertNotIn("secret traceback detail", response.text)
 
     @patch("app.knowledge_base.router.query")
     def test_query_endpoint_rejects_blank_question(self, query_mock) -> None:
@@ -54,6 +69,29 @@ class KnowledgeQueryApiTests(unittest.TestCase):
                 "/api/knowledge/query",
                 json={"question": "¿Cuál es la tarifa estándar?"},
             )
+        finally:
+            app.dependency_overrides.pop(get_repository, None)
+            app.dependency_overrides[get_current_user] = self.user_override
+
+        self.assertEqual(response.status_code, 401)
+
+    @patch("app.knowledge_base.router.trace_repository.list_for_user")
+    def test_traces_endpoint_returns_only_current_users_traces(self, list_mock) -> None:
+        list_mock.return_value = [{"trace_id": "t1", "question": "q", "events": []}]
+
+        response = self.client.get("/api/knowledge/traces?limit=10")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(), {"traces": [{"trace_id": "t1", "question": "q", "events": []}]}
+        )
+        list_mock.assert_called_once_with(42, limit=10)
+
+    def test_traces_endpoint_requires_authenticated_user(self) -> None:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides[get_repository] = lambda: None
+        try:
+            response = self.client.get("/api/knowledge/traces")
         finally:
             app.dependency_overrides.pop(get_repository, None)
             app.dependency_overrides[get_current_user] = self.user_override
