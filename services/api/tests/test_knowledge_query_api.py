@@ -77,13 +77,13 @@ class KnowledgeQueryApiTests(unittest.TestCase):
 
     @patch("app.knowledge_base.router.trace_repository.list_for_user")
     def test_traces_endpoint_returns_only_current_users_traces(self, list_mock) -> None:
-        list_mock.return_value = [{"trace_id": "t1", "question": "q"}]
+        list_mock.return_value = [{"trace_id": "t1", "question": "q", "events": []}]
 
         response = self.client.get("/api/knowledge/traces?limit=10")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            response.json(), {"traces": [{"trace_id": "t1", "question": "q"}]}
+            response.json(), {"traces": [{"trace_id": "t1", "question": "q", "events": []}]}
         )
         list_mock.assert_called_once_with(42, limit=10)
 

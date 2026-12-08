@@ -104,6 +104,14 @@ class KnowledgeGraphTests(unittest.TestCase):
                 "text": "22 percent",
             }],
             "22 percent",
+            events=[
+                unittest.mock.ANY,
+                unittest.mock.ANY,
+                unittest.mock.ANY,
+                unittest.mock.ANY,
+                unittest.mock.ANY,
+                unittest.mock.ANY,
+            ],
         )
 
     def test_empty_question_fails_before_graph_execution(self) -> None:

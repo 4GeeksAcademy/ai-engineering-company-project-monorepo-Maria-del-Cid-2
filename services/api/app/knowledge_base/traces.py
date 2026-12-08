@@ -42,7 +42,12 @@ class KnowledgeTraceRepository:
                         "CREATE TABLE IF NOT EXISTS public.knowledge_graph_traces ("
                         "trace_id UUID PRIMARY KEY, user_id INTEGER NOT NULL, "
                         "created_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ NOT NULL, "
-                        "question TEXT NOT NULL, context_chunks JSONB NOT NULL, answer TEXT NOT NULL)"
+                        "question TEXT NOT NULL, context_chunks JSONB NOT NULL, answer TEXT NOT NULL, "
+                        "events JSONB NOT NULL DEFAULT '[]'::jsonb)"
+                    )
+                    cursor.execute(
+                        "ALTER TABLE public.knowledge_graph_traces "
+                        "ADD COLUMN IF NOT EXISTS events JSONB NOT NULL DEFAULT '[]'::jsonb"
                     )
                     cursor.execute(
                         "CREATE INDEX IF NOT EXISTS idx_knowledge_graph_traces_expires_at "
@@ -61,6 +66,7 @@ class KnowledgeTraceRepository:
         context_chunks: list[dict[str, Any]],
         answer: str,
         *,
+        events: list[dict[str, Any]] | None = None,
         now: datetime | None = None,
     ) -> UUID:
         created_at = now or datetime.now(timezone.utc)
@@ -73,9 +79,12 @@ class KnowledgeTraceRepository:
                 with connection.cursor() as cursor:
                     cursor.execute(
                         "INSERT INTO public.knowledge_graph_traces "
-                        "(trace_id, user_id, created_at, expires_at, question, context_chunks, answer) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                        (trace_id, user_id, created_at, expires_at, question, Jsonb(context_chunks), answer),
+                        "(trace_id, user_id, created_at, expires_at, question, context_chunks, answer, events) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                        (
+                            trace_id, user_id, created_at, expires_at, question,
+                            Jsonb(context_chunks), answer, Jsonb(events or []),
+                        ),
                     )
                 connection.commit()
         except TraceStorageUnavailable:
@@ -94,7 +103,7 @@ class KnowledgeTraceRepository:
                         (now,),
                     )
                     cursor.execute(
-                        "SELECT trace_id, created_at, question, context_chunks, answer "
+                        "SELECT trace_id, created_at, question, context_chunks, answer, events "
                         "FROM public.knowledge_graph_traces "
                         "WHERE user_id = %s AND expires_at > %s "
                         "ORDER BY created_at DESC LIMIT %s",
@@ -108,15 +117,18 @@ class KnowledgeTraceRepository:
             raise TraceStorageUnavailable("Trace query failed") from exc
 
         result = []
-        for trace_id, created_at, question, chunks, answer in rows:
+        for trace_id, created_at, question, chunks, answer, events in rows:
             if isinstance(chunks, str):
                 chunks = json.loads(chunks)
+            if isinstance(events, str):
+                events = json.loads(events)
             result.append({
                 "trace_id": str(trace_id),
                 "created_at": created_at,
                 "question": question,
                 "context_chunks": chunks,
                 "answer": answer,
+                "events": events,
             })
         return result
 

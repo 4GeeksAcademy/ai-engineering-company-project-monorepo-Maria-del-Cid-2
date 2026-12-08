@@ -30,7 +30,7 @@ Las trazas se guardan en `public.knowledge_graph_traces`, una tabla independient
 
 Cada registro expira a los 30 días. La consulta elimina registros expirados y filtra los caducados, por lo que la limpieza se realiza al consultar trazas; no hay aún un proceso programado de limpieza.
 
-El endpoint de consulta es `GET /api/knowledge/traces`. Requiere autenticación; cada usuario solo consulta sus propios registros y puede pedir entre 1 y 100 trazas (50 por defecto). La traza guarda la pregunta, los fragmentos recuperados y la respuesta. El identificador y la fecha se generan al guardar. No guarda el historial completo ni representa un registro detallado de cada transición interna. Si el almacenamiento de trazas no está disponible, la consulta del agente sigue pudiendo devolver su respuesta; el endpoint de trazas informa que el almacenamiento está temporalmente no disponible.
+El endpoint de consulta es `GET /api/knowledge/traces`. Requiere autenticación; cada usuario solo consulta sus propios registros y puede pedir entre 1 y 100 trazas (50 por defecto). La traza guarda la pregunta, los fragmentos recuperados, la respuesta y eventos ordenados de la corrida: inicio y resultado de cada nodo, transición seguida y finalización o error. El identificador y la fecha se generan al guardar. No guarda el historial completo de conversación. Si el almacenamiento de trazas no está disponible, la consulta del agente sigue pudiendo devolver su respuesta; el endpoint de trazas informa que el almacenamiento está temporalmente no disponible.
 
 ### Pruebas y límites de lo verificado
 
