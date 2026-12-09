@@ -13,7 +13,9 @@ class StrictInput(BaseModel):
 
 class IncidentCreate(StrictInput):
     title: str = Field(min_length=1, max_length=120, description="Short incident title")
-    description: str = Field(min_length=1, description="Incident details")
+    description: str = Field(
+        min_length=1, max_length=4000, description="Incident details (up to 4000 characters)"
+    )
     category: Literal[
         "technical_failure", "process_error", "client_complaint", "candidate_issue",
         "staff_issue", "sla_breach", "data_quality", "other",
@@ -29,8 +31,12 @@ class StatusUpdate(StrictInput):
 
 class InventoryLookup(StrictInput):
     asset_id: int | None = Field(default=None, gt=0, description="Numeric inventory product ID")
-    sku: str | None = Field(default=None, min_length=1, description="Exact product SKU")
-    name: str | None = Field(default=None, min_length=1, description="Exact product name")
+    sku: str | None = Field(
+        default=None, min_length=1, max_length=128, description="Exact product SKU (up to 128 characters)"
+    )
+    name: str | None = Field(
+        default=None, min_length=1, max_length=200, description="Exact product name (up to 200 characters)"
+    )
 
     def selected_key(self) -> tuple[str, int | str]:
         values = [(key, value) for key, value in self.model_dump().items() if value is not None]

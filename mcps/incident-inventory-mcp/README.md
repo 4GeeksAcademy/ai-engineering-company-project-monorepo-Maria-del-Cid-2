@@ -118,6 +118,13 @@ cada respuesta de la API, rechaza stock negativo o no finito y trata más de die
 coincidencias como `INVALID_UPSTREAM_RESPONSE`, de acuerdo con el máximo del
 endpoint de lookup.
 
+Los argumentos se validan en el límite MCP: título hasta 120 caracteres,
+descripción hasta 4.000, SKU hasta 128 y nombre de producto hasta 200. El
+cuerpo JSON-RPC HTTP se limita a 64 KiB; una petición mayor recibe HTTP 413
+antes de llegar a una tool o a la API Nexova. Los contratos MCP también
+rechazan campos no declarados. La API sigue siendo la autoridad para validar
+transiciones de estado.
+
 `tools/list` no incluye herramientas fuera de los scopes del token. Cada llamada
 vuelve a comprobar el scope. Un intento de escritura de inventario se rechaza
 con `INVENTORY_READ_ONLY` antes de llamar a la API; el guardado no es una ruta

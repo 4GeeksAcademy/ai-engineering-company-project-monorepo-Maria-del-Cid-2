@@ -1309,3 +1309,18 @@ longitud para descripción, SKU y nombre y tamaño máximo del cuerpo MCP; el
 repositorio solo fija 120 caracteres para el título. También siguen pendientes
 las pruebas de transición mediante API aislada y los casos OAuth/auditoría no
 cubiertos por la suite local.
+
+## Migración del agente de soporte a MCP — fase 4, límites de entrada
+
+La usuaria aprobó límites del servicio MCP: título 120 caracteres, descripción
+4.000, SKU 128, nombre de producto 200 y cuerpo JSON-RPC HTTP 64 KiB. Los
+campos de texto se reflejan en los esquemas de entrada de las tools y se
+validan en modelos; `ScopeHTTPGate` responde 413 a un cuerpo mayor antes de
+delegarlo a MCP. Los campos desconocidos se rechazan. La API sigue validando la
+transición y su modelo PATCH solo admite `status`.
+
+La suite del servidor MCP pasó: **9 pruebas**, incluida la denegación del
+cuerpo excesivo antes del downstream. `py_compile` y `git diff --check` pasaron.
+Estos límites solo están aplicados en el servicio MCP; no se modificaron los
+contratos de creación de inventario ni la API Nexova. Playground y la prueba con
+identidades/cuentas API siguen pendientes.

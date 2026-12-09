@@ -7,7 +7,7 @@ from mcpauth.types import AuthInfo
 
 from incident_inventory_mcp.auth import create_mcp_auth
 from incident_inventory_mcp.config import Settings
-from incident_inventory_mcp.server import ScopeHTTPGate, create_app
+from incident_inventory_mcp.server import MAX_MCP_REQUEST_BYTES, ScopeHTTPGate, create_app
 
 
 class OAuthASGITests(unittest.IsolatedAsyncioTestCase):
@@ -61,6 +61,30 @@ class OAuthASGITests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(reached_app)
         self.assertEqual(sent[0]["status"], 403)
         self.assertIn(b"insufficient_scope", dict(sent[0]["headers"])[b"www-authenticate"])
+
+    async def test_oversized_mcp_body_is_rejected_before_downstream(self):
+        auth = create_mcp_auth(self.settings, [])
+        reached_app = False
+
+        async def downstream(scope, receive, send):
+            nonlocal reached_app
+            reached_app = True
+
+        gate = ScopeHTTPGate(downstream, auth, self.settings.mcp_public_url)
+        body = b"x" * (MAX_MCP_REQUEST_BYTES + 1)
+        messages = [{"type": "http.request", "body": body, "more_body": False}]
+        sent = []
+
+        async def receive():
+            return messages.pop(0)
+
+        async def send(message):
+            sent.append(message)
+
+        await gate({"type": "http", "method": "POST", "path": "/mcp"}, receive, send)
+        self.assertFalse(reached_app)
+        self.assertEqual(sent[0]["status"], 413)
+        self.assertIn(b"request_too_large", sent[1]["body"])
 
 
 if __name__ == "__main__":

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlparse
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from mcpauth import MCPAuth
+from pydantic import Field
 from starlette.applications import Starlette
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -35,6 +36,7 @@ TOOL_SCOPES = {
     "get_inventory_stock": "inventory:read",
 }
 PUBLIC_TOOLS = frozenset(TOOL_SCOPES)
+MAX_MCP_REQUEST_BYTES = 64 * 1024
 
 
 class ToolAuthorizationMiddleware(Middleware):
@@ -116,7 +118,18 @@ class ScopeHTTPGate:
             message = await receive()
             body_messages.append(message)
             body.extend(message.get("body", b""))
-            if len(body) > 2_000_000 or not message.get("more_body", False):
+            if len(body) > MAX_MCP_REQUEST_BYTES:
+                payload = b'{"error":"request_too_large","max_bytes":65536}'
+                await send({
+                    "type": "http.response.start", "status": 413,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(payload)).encode()),
+                    ],
+                })
+                await send({"type": "http.response.body", "body": payload})
+                return
+            if not message.get("more_body", False):
                 break
 
         required: list[tuple[str, str]] = []
@@ -209,7 +222,9 @@ def create_app(
 
     @mcp.tool
     async def create_incident(
-        title: str, description: str, category: str, origin: str, branch: str,
+        title: Annotated[str, Field(min_length=1, max_length=120)],
+        description: Annotated[str, Field(min_length=1, max_length=4000)],
+        category: str, origin: str, branch: str,
         status: str = "open",
     ) -> dict[str, Any]:
         """Create an Incident Manager ticket. Requires incidents:create.
@@ -256,7 +271,9 @@ def create_app(
 
     @mcp.tool
     async def get_inventory_stock(
-        asset_id: int | None = None, sku: str | None = None, name: str | None = None,
+        asset_id: int | None = None,
+        sku: Annotated[str | None, Field(min_length=1, max_length=128)] = None,
+        name: Annotated[str | None, Field(min_length=1, max_length=200)] = None,
     ) -> Any:
         """Read current inventory stock by numeric product ID, exact SKU or name.
 

@@ -246,3 +246,20 @@ Esta normalización quedó cubierta por pruebas de contrato para stock cero,
 ausencia, ambigüedad y respuestas upstream inválidas. La suite del servicio
 ejecutada localmente pasó: **8 pruebas**. Esto valida el contrato aislado; no
 prueba datos reales ni el flujo de MCP Playground.
+
+## Fase 4: límites de entrada y confianza
+
+La usuaria aprobó estos máximos para el límite MCP: título 120 caracteres
+(coincide con la API), descripción 4.000, SKU 128 y nombre de producto 200. El
+cuerpo de una petición JSON-RPC por HTTP queda limitado a 64 KiB. Las tools
+publican los máximos en sus esquemas y los validan también con sus modelos; el
+servidor devuelve HTTP 413 para un cuerpo superior y no lo entrega a las tools.
+Los campos desconocidos siguen prohibidos. `update_incident_status` solo acepta
+`status`; la API mantiene la validación definitiva de transiciones.
+
+Prueba local: un cuerpo de 64 KiB + 1 byte se rechaza con 413 antes de invocar
+la aplicación MCP. Las validaciones de longitud y el contrato de stock están
+cubiertos por la suite: **9 pruebas pasaron**. No son pruebas en Playground ni
+contra una API de prueba. La API interna no se ha cambiado para imponer los
+límites de texto adicionales; los impone el servicio MCP según la decisión de
+alcance aprobada.

@@ -23,6 +23,11 @@ class ContractTests(unittest.TestCase):
                 title="Demo", description="Fictional", category="other", origin="internal",
                 branch="central", administrator=True,
             )
+        with self.assertRaises(ValidationError):
+            IncidentCreate(
+                title="Demo", description="x" * 4001, category="other", origin="internal",
+                branch="central",
+            )
 
     def test_status_domain_and_inventory_single_selector(self):
         self.assertEqual(StatusUpdate(status="resolved").status, "resolved")
@@ -31,6 +36,10 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(InventoryLookup(sku=" DEMO-1 ").selected_key(), ("sku", "DEMO-1"))
         with self.assertRaises(ValueError):
             InventoryLookup(asset_id=123, name="Demo").selected_key()
+        with self.assertRaises(ValidationError):
+            InventoryLookup(sku="S" * 129)
+        with self.assertRaises(ValidationError):
+            InventoryLookup(name="N" * 201)
 
     def test_inventory_stock_distinguishes_zero_missing_and_ambiguous(self):
         zero_stock = normalize_inventory_stock({
