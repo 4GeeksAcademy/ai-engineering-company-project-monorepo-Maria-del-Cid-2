@@ -1337,3 +1337,15 @@ escritura de inventario incluso con scopes privilegiados.
 La cobertura de matriz usa contextos de autorización simulados para el
 middleware; no sustituye la validación de tokens firmados con Keycloak ni la
 prueba de Playground, que siguen como puertas externas pendientes.
+
+## Migración del agente de soporte a MCP — fase 5, auditoría
+
+Se añadió una prueba de regresión de invocación permitida. Comprueba que el log
+incluye tool, cliente verificado, resultado y UUID de correlación, y que excluye
+token, subject y contenido sensible de la respuesta. Esta prueba inyecta una
+identidad autenticada para aislar la auditoría; no valida firma o issuer JWT.
+La suite completa pasó: **12 pruebas**.
+
+La comprobación local documentada ya cubre token ausente, audience incorrecta,
+scope insuficiente y token caducado. Las pruebas de emisor/firma inválidos y la
+evidencia sin secretos de Playground siguen pendientes.

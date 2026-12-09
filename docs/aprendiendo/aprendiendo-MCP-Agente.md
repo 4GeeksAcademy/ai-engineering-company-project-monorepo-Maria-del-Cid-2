@@ -279,3 +279,17 @@ invocar las cuatro tools con sus scopes concedidos. Una llamada directa a una
 tool no autorizada se deniega aunque no aparezca en la lista. La prueba también
 confirma que `write_inventory` se rechaza aun con scopes privilegiados, antes
 de llegar al handler.
+
+## Fase 5: auditoría sin contenido sensible
+
+Cada intento de invocación usa un UUID de correlación y registra el nombre de
+la tool, el cliente verificado, el resultado y, si hay error, su código. Una
+prueba de regresión confirma que un intento permitido no escribe en el log el
+token, el subject ni el contenido devuelto por la API. La suite del servicio
+pasó: **12 pruebas**.
+
+Esta prueba inyecta una identidad ya autenticada para aislar el comportamiento
+del log. No prueba la firma ni el issuer de un JWT real. La verificación local
+anterior cubrió token ausente, audience incorrecta, scopes insuficientes y
+expiración; issuer/firma inválidos y la evidencia del flujo Playground siguen
+pendientes antes de migrar el grafo.
