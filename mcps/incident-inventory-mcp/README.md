@@ -34,6 +34,21 @@ versionado. El volumen `mcp_keycloak_dev_data` conserva el realm y los secretos
 entre reinicios. `docker compose -f docker-compose.mcp.yml down` lo conserva;
 `down -v` elimina ese estado y obliga a importar de nuevo el realm.
 
+Para MCP Playground, Keycloak también debe ser alcanzable desde fuera. Publica
+temporalmente el puerto 8081 y arranca/recrea Keycloak con el origen HTTPS exacto
+del túnel para que los tokens anuncien ese issuer, en vez de `localhost`:
+
+```powershell
+$env:MCP_KEYCLOAK_PUBLIC_URL = 'https://<host-publico-del-puerto-8081>'
+docker compose --env-file .env.mcp.local -f docker-compose.mcp.yml up -d --force-recreate keycloak-mcp-dev
+```
+
+Configura `KEYCLOAK_ISSUER` del servicio MCP con ese mismo origen y
+`/realms/nexova-mcp`. Comprueba `issuer`, `token_endpoint` y `jwks_uri` en
+`/.well-known/openid-configuration` antes de emitir tokens. Para volver al modo
+local, elimina `MCP_KEYCLOAK_PUBLIC_URL` del entorno y recrea el contenedor. No
+mantengas públicos los túneles después de la validación.
+
 El cliente del agente solo tiene scopes opcionales de lectura. El cliente de
 Playground tiene scopes de lectura y escritura de tickets para las pruebas. El
 tercer cliente firma un token con audiencia distinta para comprobar que MCP lo

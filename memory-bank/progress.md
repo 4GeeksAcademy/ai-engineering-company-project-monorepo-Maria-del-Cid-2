@@ -1349,3 +1349,17 @@ La suite completa pasó: **12 pruebas**.
 La comprobación local documentada ya cubre token ausente, audience incorrecta,
 scope insuficiente y token caducado. Las pruebas de emisor/firma inválidos y la
 evidencia sin secretos de Playground siguen pendientes.
+
+## Migración MCP — preparación de Keycloak público y cuentas de prueba
+
+La usuaria publicó temporalmente el puerto 8081. Se cambió el compose de
+Keycloak para aceptar `MCP_KEYCLOAK_PUBLIC_URL`, conservando localhost como
+valor predeterminado local, y se recreó el contenedor con el origen HTTPS
+compartido. El endpoint público de metadatos OIDC responde y anuncia el mismo
+issuer/token endpoint/JWKS HTTPS; el puerto MCP 8080 todavía no escucha.
+
+No se han creado cuentas de servicio Nexova. La ruta pública `/api/users` crea
+usuarios con rol `user`; la asignación de los roles MCP requiere un JWT admin y
+`PUT /api/users/{id}`. Las cuentas no deben añadirse al almacén local compartido:
+auth usa TinyDB y el inventario PostgreSQL. Hace falta preparar ambos almacenes
+aislados con fixtures ficticios antes de crear las cuentas y probar tools.

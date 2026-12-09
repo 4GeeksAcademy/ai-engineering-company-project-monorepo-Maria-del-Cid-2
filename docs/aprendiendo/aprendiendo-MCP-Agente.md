@@ -293,3 +293,23 @@ del log. No prueba la firma ni el issuer de un JWT real. La verificación local
 anterior cubrió token ausente, audience incorrecta, scopes insuficientes y
 expiración; issuer/firma inválidos y la evidencia del flujo Playground siguen
 pendientes antes de migrar el grafo.
+
+## Fase 6: preparación del issuer público
+
+Playground no puede usar un issuer que anuncie `localhost`. Para el túnel
+temporal de Keycloak, `docker-compose.mcp.yml` acepta
+`MCP_KEYCLOAK_PUBLIC_URL`; su valor local por defecto sigue siendo
+`http://localhost:8081`. Se configuró el hostname público compartido para el
+puerto 8081 y se comprobó que los metadatos OIDC respondan tanto desde el
+proceso local como desde el túnel, con issuer, token endpoint y JWKS bajo el
+mismo origen HTTPS. El puerto MCP 8080 aún no está escuchando y Playground no
+se ha probado.
+
+Las cuentas de servicio de Nexova siguen pendientes. `/api/users` crea una
+cuenta con rol `user`; cambiarla a `mcp_readonly` o
+`mcp_incident_writer` requiere un administrador mediante `PUT /api/users/{id}`.
+No se deben crear esas cuentas en el almacén local compartido. Primero hace
+falta un API de prueba aislado: la autenticación usa TinyDB y el inventario usa
+PostgreSQL. El siguiente paso es preparar las dos persistencias con datos
+ficticios, crear las cuentas allí y guardar sus credenciales en el fichero
+local ignorado por Git, sin copiarlas al chat.
