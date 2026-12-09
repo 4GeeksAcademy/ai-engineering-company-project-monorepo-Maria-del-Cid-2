@@ -1240,10 +1240,14 @@ contratos/cliente. La integración con un emisor Keycloak real y las pruebas de
 Playground siguen pendientes porque no existe configuración de realm/issuer,
 audience o clientes en el repositorio.
 
-No se puede considerar segura todavía la identidad interna propuesta: la API
-actual permite a cualquier `user` autenticado crear/cambiar tickets y acceder a
-otras rutas autenticadas. Los scopes MCP por sí solos no limitan la credencial
-Nexova separada. No desplegar ni migrar el grafo hasta aplicar un control de
-lectura acotado por operación y recurso en la API o en una pasarela interna.
-Fases de transporte/permisos, validación Playground y migración del grafo no
-están cerradas; sin commits de implementación hasta superar sus validaciones.
+Para cubrir ese límite se añadió el rol `mcp_readonly` a la API. Su
+autorización común permite solo los GET de detalle de incidente y consulta de
+productos; los demás métodos y rutas devuelven 403. Un administrador puede
+asignarlo mediante la gestión de usuarios. Tres pruebas unitarias verifican la
+lista permitida, denegaciones y que la política `user` no cambie. La cuenta real
+con ese rol y su llamada a la API ejecutándose siguen pendientes.
+
+El servicio MCP quedó en el commit `107a772`; la investigación inicial y su
+guía de línea base están en `964acd8`. La configuración Keycloak, el ensayo en
+Playground y la migración del grafo no están cerrados; no desplegar mientras
+falten esas verificaciones.

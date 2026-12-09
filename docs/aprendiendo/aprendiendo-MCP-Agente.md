@@ -165,12 +165,13 @@ token ausente y scope insuficiente simulado) no validan todavía JWT emitidos po
 Keycloak, caducidad, audiencia incorrecta, Playground ni llamadas a una API
 Nexova real. El proveedor y los clientes aún no están configurados.
 
-Durante la revisión se confirmó un bloqueo adicional de permisos: la API no
-dispone de un rol `read-only` para la identidad del MCP. El rol `user` puede
-crear y cambiar tickets, además de tener acceso autenticado a otras rutas. El
-control de scopes en MCP no limita el uso directo de la credencial de la API.
-No se desplegará ni se migrará el grafo hasta aplicar un control efectivo en la
-API o una pasarela interna con operaciones y recursos acotados.
+Durante la revisión se confirmó que `user` puede crear y cambiar tickets y
+acceder a otras rutas autenticadas. Se añadió a la API el rol `mcp_readonly`,
+que la dependencia común limita a los GET de detalle de incidente y consulta de
+productos. Solo un administrador puede asignar ese rol. La prueba local cubre
+la matriz de rutas permitidas y denegadas. Falta crear/verificar una cuenta con
+ese rol y comprobar el comportamiento mediante la API ejecutándose; el control
+en MCP no sustituye esta comprobación.
 
 Las personas usuarias seguirán usando el backoffice; OAuth de MCP identifica al
 cliente backend del agente y al cliente separado de Playground. No se requiere

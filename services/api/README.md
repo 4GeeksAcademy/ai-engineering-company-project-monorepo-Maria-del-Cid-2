@@ -83,6 +83,13 @@ del host. No se siguen redirecciones ni se usan proxies del entorno.
   disponible y respuesta inválida. Una coincidencia ambigua no se elige
   automáticamente y cero unidades no significa producto inexistente.
 
+La identidad interna del servicio MCP debe usar el rol `mcp_readonly`. La
+dependencia común de autenticación limita ese rol a `GET /api/incidents/{id}`,
+`GET /api/inventory/products/{asset_id}` y
+`GET /api/inventory/products/lookup`; cualquier otra ruta o método devuelve
+403. Solo un administrador puede asignar el rol mediante la gestión de usuarios.
+No usar una cuenta `user`, `manager` o `admin` para las credenciales del MCP.
+
 El chat usa el mismo `POST /api/knowledge/query` y sigue recibiendo `answer`.
 El grafo de soporte decide con reglas locales en español: las preguntas de
 políticas van al RAG, el estado de un ticket al gestor de incidentes y el

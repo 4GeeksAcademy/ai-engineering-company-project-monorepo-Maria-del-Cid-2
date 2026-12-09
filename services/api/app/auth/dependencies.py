@@ -6,12 +6,14 @@ los routers de la Unidad 4 podrán inyectar con ``Depends()``.
 
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, status
+import re
+
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, ExpiredSignatureError
 
 from .database import get_database
-from .models import User
+from .models import User, UserRole
 from .repository import UserRepository
 from .security import decode_access_token
 
@@ -40,6 +42,7 @@ def get_repository() -> UserRepository:
 
 
 def get_current_user(
+    request: Request,
     token: str = Depends(oauth2_scheme),
     repository: UserRepository = Depends(get_repository),
 ) -> User:
@@ -112,7 +115,26 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    _enforce_mcp_readonly_access(user, request.method, request.url.path)
     return user
+
+
+def _enforce_mcp_readonly_access(user: User, method: str, path: str) -> None:
+    """Keep the MCP service identity limited to its two required read APIs."""
+    if user.role != UserRole.MCP_READONLY:
+        return
+    is_incident_read = method == "GET" and re.fullmatch(r"/api/incidents/\d+", path)
+    is_inventory_read = method == "GET" and path in {
+        "/api/inventory/products/lookup",
+    }
+    is_inventory_product_id = method == "GET" and re.fullmatch(
+        r"/api/inventory/products/\d+", path
+    )
+    if not (is_incident_read or is_inventory_read or is_inventory_product_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="MCP read-only service account cannot access this operation.",
+        )
 
 
 def get_profile_repository() -> ProfileRepository:

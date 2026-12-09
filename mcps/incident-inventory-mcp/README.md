@@ -28,14 +28,14 @@ servidor MCP; Playground es otro cliente, usado para validar el servicio.
 
 `NEXOVA_API_USERNAME` y `NEXOVA_API_PASSWORD` son credenciales internas
 separadas del token MCP. Crear para ellas una cuenta Nexova dedicada con rol
-`user`, nunca `admin` o `manager`; no reenviar el token del cliente Keycloak a
-la API. La API actual permite a todo usuario autenticado leer todos los tickets
-y productos y crear/cambiar tickets. Por ello, mantener la API en una red
-privada accesible solo por el backoffice y este servicio, proteger esas
-credenciales con el gestor de secretos del despliegue y no exponer directamente
-la API como sustituto del MCP. El control de alcance por tool se aplica en este
-servicio. **No desplegar** hasta verificar la cuenta real y el aislamiento de
-red con el responsable del entorno.
+`mcp_readonly`; no reenviar el token del cliente Keycloak a la API. Ese rol se
+limita en la dependencia común de la API a los tres endpoints GET indicados en
+el README de `services/api`. Los roles `user`, `manager` y `admin` no son
+adecuados para esta credencial. Mantener la API en una red privada accesible
+solo por el backoffice y este servicio, y proteger la credencial con el gestor
+de secretos del despliegue. El control de scopes por tool se aplica además en
+este servicio. **No desplegar** hasta verificar la cuenta real y el aislamiento
+de red con el responsable del entorno.
 
 ## Ejecutar
 
@@ -86,11 +86,7 @@ escrituras de extremo a extremo contra tickets o existencias reales. Comprobar
 prohibida y rechazo de inventario con evidencia sin secretos antes de migrar el
 grafo.
 
-**Bloqueo de permisos confirmado en la API actual:** `user` puede leer
-Incident Manager e Inventory, pero también crear/cambiar tickets y acceder a
-otras rutas autenticadas. Por eso una cuenta Nexova `user` dedicada no cumple
-el requisito de identidad de servicio acotada por operación y recurso. Los
-scopes MCP limitan las tools del servicio, pero no reducen por sí solos lo que
-la credencial interna puede hacer directamente en la API. No desplegar ni
-conectar el agente hasta definir y aplicar un control efectivo en la API o en
-una pasarela interna.
+La API incorpora el rol `mcp_readonly` para limitar esa identidad a las rutas
+GET de detalle de incidente y consulta de productos. El control requiere
+asignar dicho rol a la cuenta interna; el despliegue y las pruebas con una
+cuenta real siguen pendientes.
