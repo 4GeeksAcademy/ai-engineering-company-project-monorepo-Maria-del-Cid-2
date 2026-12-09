@@ -142,3 +142,36 @@ esa frontera de permisos.
   integrada de FastMCP.
 - Después de cerrar estos puntos, terminar la matriz de permisos y avanzar a
   la fase de transporte.
+
+## Avance de implementación: servidor y contratos
+
+Se creó `mcps/incident-inventory-mcp/` con un servicio Streamable HTTP en
+`/mcp`, FastMCP 2.14.7 y `mcpauth` 0.2.0b1. El servidor publica Protected
+Resource Metadata; sus rutas MCP exigen Bearer y las tools se filtran por scope
+al listar y se vuelven a autorizar al invocar. La configuración requiere issuer,
+audience, URL pública y credenciales internas explícitas; no se han inventado
+datos de entorno. No se ofrece transporte stdio.
+
+Las tools implementadas son `get_incident`, `create_incident`,
+`update_incident_status` y `get_inventory_stock`. Los payloads se validan con
+modelos estrictos y los lookups de inventario construyen solo las dos rutas GET
+permitidas. El rechazo `INVENTORY_READ_ONLY` existe antes de hacer cualquier
+llamada a la API. El cliente interno obtiene un JWT Nexova separado, aplica
+timeout y no reintenta escrituras. La telemetría registra tool, cliente
+verificado, resultado y correlación, sin argumentos ni tokens.
+
+Las comprobaciones locales disponibles (compilación/import y pruebas ASGI con
+token ausente y scope insuficiente simulado) no validan todavía JWT emitidos por
+Keycloak, caducidad, audiencia incorrecta, Playground ni llamadas a una API
+Nexova real. El proveedor y los clientes aún no están configurados.
+
+Durante la revisión se confirmó un bloqueo adicional de permisos: la API no
+dispone de un rol `read-only` para la identidad del MCP. El rol `user` puede
+crear y cambiar tickets, además de tener acceso autenticado a otras rutas. El
+control de scopes en MCP no limita el uso directo de la credencial de la API.
+No se desplegará ni se migrará el grafo hasta aplicar un control efectivo en la
+API o una pasarela interna con operaciones y recursos acotados.
+
+Las personas usuarias seguirán usando el backoffice; OAuth de MCP identifica al
+cliente backend del agente y al cliente separado de Playground. No se requiere
+que las personas usuarias abran una conexión MCP.

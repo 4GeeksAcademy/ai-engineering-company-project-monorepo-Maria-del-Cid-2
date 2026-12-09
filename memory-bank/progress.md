@@ -1223,3 +1223,27 @@ langchain-mcp-adapters 0.3.0 se pueden resolver juntos; aún no confirma el
 montaje ni el flujo OAuth en ejecución. No se modificó código de producto.
 Los archivos sin seguimiento `langgraph-trace.json`, `services/api/.venv/` y
 `services/api/langgraph-evals.txt` estaban presentes al comenzar y se preservan.
+
+## Migración del agente de soporte a MCP — servicio y permisos pendientes
+
+Se implementó localmente `mcps/incident-inventory-mcp/`: servicio FastMCP por
+Streamable HTTP, Protected Resource Metadata y validación OAuth mediante
+`mcpauth`; configuración externa sin valores reales inventados; cuatro
+contratos/tools; cliente API con credencial Nexova separada; filtros de scope,
+errores tipados y logs sin payloads sensibles. Se actualizó el README operativo
+y la guía de aprendizaje. Las personas usuarias continuarán entrando por el
+backoffice; el agente backend y Playground son los clientes MCP.
+
+La compilación Python y `git diff --check` pasaron. Hay pruebas ASGI que cubren
+metadata, ausencia de Bearer y scope insuficiente simulado, y pruebas de
+contratos/cliente. La integración con un emisor Keycloak real y las pruebas de
+Playground siguen pendientes porque no existe configuración de realm/issuer,
+audience o clientes en el repositorio.
+
+No se puede considerar segura todavía la identidad interna propuesta: la API
+actual permite a cualquier `user` autenticado crear/cambiar tickets y acceder a
+otras rutas autenticadas. Los scopes MCP por sí solos no limitan la credencial
+Nexova separada. No desplegar ni migrar el grafo hasta aplicar un control de
+lectura acotado por operación y recurso en la API o en una pasarela interna.
+Fases de transporte/permisos, validación Playground y migración del grafo no
+están cerradas; sin commits de implementación hasta superar sus validaciones.
