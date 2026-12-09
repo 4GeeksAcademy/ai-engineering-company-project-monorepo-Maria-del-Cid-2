@@ -1274,11 +1274,16 @@ También se ejecutó el servidor MCP local en Streamable HTTP: el agente recibi�
 `WWW-Authenticate`, y un intento de creación con token de lectura recibió 403.
 No se ejecutó ninguna escritura contra la API. La suite MCP completa pasó (6
 pruebas), la compilación Python pasó y las pruebas de roles API pasaron (4; 14
-subtests). El flujo se verificó con el cliente MCP en localhost; Playground web
-queda pendiente porque necesita una URL HTTPS pública temporal. Tampoco se han
-probado expiración JWT ni cuentas de servicio Nexova reales. La migración del
+subtests). El flujo se verificó con el cliente MCP en localhost: la lista del
+agente contiene solo `get_incident` y `get_inventory_stock`; token ausente,
+audience incorrecta, scope insuficiente y token caducado recibieron 401/403
+esperados. `mcpauth` tenía 60 segundos de tolerancia por defecto; se fijó a cero
+y se comprobó con un token local de dos segundos. El realm volvió a 300 segundos.
+Playground web queda pendiente porque necesita una URL HTTPS pública temporal.
+Las cuentas de servicio Nexova no se han creado ni probado. La migración del
 grafo no ha comenzado.
 
-Los cambios de esta fase están locales y pendientes de revisión/commit. Se
-conservan sin tocar los archivos de usuario `langgraph-trace.json`,
-`services/api/.venv/` y `services/api/langgraph-evals.txt`.
+La fase quedó committeada como `744b555`; el ajuste de tolerancia temporal y su
+verificación están pendientes de un commit de seguimiento. Se conservan sin
+tocar los archivos de usuario `langgraph-trace.json`, `services/api/.venv/` y
+`services/api/langgraph-evals.txt`.

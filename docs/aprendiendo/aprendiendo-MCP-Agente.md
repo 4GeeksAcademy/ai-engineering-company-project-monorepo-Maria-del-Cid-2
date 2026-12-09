@@ -141,6 +141,10 @@ crearse ni probarse.
   otra audiencia (`401` con `WWW-Authenticate`) y rechazó la petición sin token
   (`401` con metadatos de recurso). El intento de crear incidente con el token
   de solo lectura devolvió `403`; no se llamó a la API Nexova.
+- `mcpauth` aplica por defecto una tolerancia de 60 segundos al claim `exp`.
+  Se configuró `leeway=0` en el middleware JWT y una prueba con un token local
+  de vida corta recibió `401` tras caducar. Keycloak volvió a su duración normal
+  de 300 segundos al terminar.
 - MCP Playground no emite tokens OAuth: requiere que el cliente proporcione un
   Bearer. Su servidor remoto tampoco puede alcanzar Keycloak en `localhost`.
   Para validarlo contra MCP hace falta una URL HTTPS pública temporal del
@@ -170,8 +174,8 @@ verificado, resultado y correlación, sin argumentos ni tokens.
 La compilación Python, las seis pruebas del servicio, y las cuatro pruebas de
 roles de API pasan. Se comprobó el issuer, la audience y los scopes de tokens
 Keycloak locales, además de la petición MCP con token ausente, audience
-incorrecta y scope insuficiente. No se probó todavía expiración JWT, conexión a
-una API Nexova real ni Playground web; no se publicó el puerto MCP. La cuenta de
+incorrecta, scope insuficiente y token caducado. No se probó conexión a una API
+Nexova real ni Playground web; no se publicó el puerto MCP. La cuenta de
 lectura y la cuenta de escritura de la API aún deben aprovisionarse en un
 entorno aislado.
 

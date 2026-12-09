@@ -300,7 +300,7 @@ def create_app(
     mcp_app.add_middleware(ScopeHTTPGate, auth=auth, resource=settings.mcp_public_url)
     auth_middleware = auth.bearer_auth_middleware(
         "jwt", audience=settings.mcp_audience, required_scopes=None,
-        resource=settings.mcp_public_url,
+        leeway=0, resource=settings.mcp_public_url,
     )
     mcp_app.add_middleware(auth_middleware)
     metadata_routes = auth.resource_metadata_router().routes
