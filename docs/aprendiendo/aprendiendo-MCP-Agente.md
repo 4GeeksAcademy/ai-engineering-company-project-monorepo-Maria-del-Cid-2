@@ -152,7 +152,8 @@ crearse ni probarse.
 - FastMCP + mcpauth se montan localmente con Streamable HTTP. La suite del
   servicio pasa en Windows con seis pruebas; la prueba real de cliente/servidor
   anterior completa el chequeo de issuer, audience y scopes. La versión fijada
-  de `langchain-mcp-adapters` aún debe probarse con el grafo.
+  de `langchain-mcp-adapters` ya se probó para descubrir tools; su integración
+  con el grafo sigue pendiente de superar MCP Playground.
 
 ## Avance de implementación: servidor y contratos
 

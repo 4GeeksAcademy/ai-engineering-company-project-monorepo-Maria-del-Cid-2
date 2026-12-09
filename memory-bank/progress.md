@@ -1284,7 +1284,7 @@ Las cuentas de servicio Nexova no se han creado ni probado. La migración del
 grafo no ha comenzado.
 
 La fase quedó committeada como `744b555`; el ajuste de tolerancia temporal y su
-verificación están pendientes de un commit de seguimiento. Se conservan sin
+verificación están registradas en b82d667. Se conservan sin
 tocar los archivos de usuario `langgraph-trace.json`, `services/api/.venv/` y
 `services/api/langgraph-evals.txt`.
 
