@@ -206,3 +206,15 @@ En la prueba de transporte se usó el SDK MCP de cliente con Streamable HTTP.
 `tools/list` devolvió solo las herramientas cubiertas por el scope, y cada
 `tools/call` vuelve a comprobarlo. Una lectura MCP correcta no demuestra que la
 cuenta de servicio pueda acceder a la API: son dos validaciones independientes.
+
+## Compatibilidad del adaptador LangChain
+
+Se comprobó `langchain-mcp-adapters==0.3.0` en un entorno temporal con
+`mcp==1.30.0`, sin instalar ni cambiar dependencias del repositorio. La
+solicitud OAuth de `client_credentials` debe incluir los scopes opcionales
+`incidents:read inventory:read`; si se omiten, Keycloak emite un token sin esos
+scopes y el servidor correctamente devuelve una lista vacía. Con ambos scopes,
+`MultiServerMCPClient` por Streamable HTTP descubre exactamente
+`get_incident` y `get_inventory_stock`. No se invocaron tools ni se modificó el
+grafo. La integración con los nodos LangGraph sigue pendiente de superar la
+validación en MCP Playground.

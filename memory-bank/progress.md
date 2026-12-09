@@ -1287,3 +1287,7 @@ La fase quedó committeada como `744b555`; el ajuste de tolerancia temporal y su
 verificación están pendientes de un commit de seguimiento. Se conservan sin
 tocar los archivos de usuario `langgraph-trace.json`, `services/api/.venv/` y
 `services/api/langgraph-evals.txt`.
+
+## Compatibilidad del adaptador LangChain MCP
+
+Se probo langchain-mcp-adapters==0.3.0 con mcp==1.30.0 en un entorno temporal, sin cambiar dependencias del repositorio. MultiServerMCPClient con Streamable HTTP descubrio get_incident y get_inventory_stock cuando el token client_credentials solicito incidents:read inventory:read. Si se omiten los scopes opcionales, la lista de tools queda vacia segun la politica del servidor. No se invocaron tools ni se modifico el grafo. Esta comprobacion no cierra la puerta de MCP Playground ni valida los nodos LangGraph. No se anadio la dependencia al proyecto. El servidor MCP local sigue disponible para desarrollo.
