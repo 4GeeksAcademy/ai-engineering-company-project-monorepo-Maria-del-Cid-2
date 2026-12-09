@@ -1198,3 +1198,28 @@ disponible en el entorno: las dos funciones de prueba se ejecutaron
 directamente y pasaron, aunque la suite con el runner queda pendiente. Se
 contrastó la guía con el informe, el código y la documentación de `data/`.
 Fase 4 completada localmente; sin commit ni push.
+
+## Migración del agente de soporte a MCP — investigación inicial
+
+Se revisaron el Memory Bank, los README de `mcps/`, `services/`, `services/api/`,
+`agents/` y `docs/`, la guía previa de herramientas LangGraph y el recorrido
+actual entre el backoffice, `POST /api/knowledge/query`, LangGraph, Incident
+Manager e Inventory. Se confirmó que los nodos actuales usan HTTP directo con
+el Bearer Nexova del usuario y que las pruebas cubren rutas simuladas.
+
+Línea base enfocada: **35 pasadas, 1 omitida y 19 subtests pasados** en un
+contenedor temporal; las operaciones de escritura de las pruebas usan bases
+efímeras. No se ejecutaron pruebas vivas ni seeds. La autenticación existente
+es un JWT local HS256; no se encontró proveedor OAuth/OIDC, issuer, audience,
+scopes ni registros de MCP Playground/agente. La usuaria aprobó Keycloak
+autogestionado como proveedor; issuer, realm, audience, URL, clientes y
+credenciales reales siguen pendientes de obtener del entorno de prueba.
+
+Se documentó el recorrido comprobado, contratos, línea base, la decisión de
+Keycloak y la limitación actual de identidad entre MCP y API en
+`docs/aprendiendo/aprendiendo-MCP-Agente.md`. La resolución aislada de
+dependencias confirmó que FastMCP 2.14.7, mcpauth 0.2.0b1 y
+langchain-mcp-adapters 0.3.0 se pueden resolver juntos; aún no confirma el
+montaje ni el flujo OAuth en ejecución. No se modificó código de producto.
+Los archivos sin seguimiento `langgraph-trace.json`, `services/api/.venv/` y
+`services/api/langgraph-evals.txt` estaban presentes al comenzar y se preservan.
