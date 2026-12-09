@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
 class StrictInput(BaseModel):
@@ -40,3 +40,60 @@ class InventoryLookup(StrictInput):
         if isinstance(value, str) and not value.strip():
             raise ValueError(f"{key} cannot be blank")
         return key, value
+
+
+class _InventoryProduct(StrictInput):
+    """Fields required from the API's AssetWithStockResponse for MCP output."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    id: int = Field(gt=0)
+    sku: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    current_stock: float = Field(ge=0, allow_inf_nan=False)
+
+
+class InventoryResponseError(ValueError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def normalize_inventory_stock(payload: object) -> dict[str, object]:
+    """Validate API stock data and return a stable found/ambiguous MCP result."""
+
+    if isinstance(payload, list):
+        if not payload:
+            raise InventoryResponseError("NOT_FOUND", "No matching product")
+        if len(payload) > 10:
+            raise InventoryResponseError(
+                "INVALID_UPSTREAM_RESPONSE", "Inventory lookup returned more than ten matches"
+            )
+        products_payload = payload
+    else:
+        products_payload = [payload]
+
+    try:
+        products = [_InventoryProduct.model_validate(item) for item in products_payload]
+    except (ValidationError, TypeError) as exc:
+        raise InventoryResponseError(
+            "INVALID_UPSTREAM_RESPONSE", "Inventory API returned an invalid stock record"
+        ) from exc
+
+    if len(products) > 1:
+        return {
+            "outcome": "ambiguous",
+            "candidates": [
+                {"asset_id": item.id, "sku": item.sku, "name": item.name}
+                for item in products
+            ],
+        }
+
+    product = products[0]
+    return {
+        "outcome": "found",
+        "asset_id": product.id,
+        "sku": product.sku,
+        "name": product.name,
+        "current_stock": product.current_stock,
+    }

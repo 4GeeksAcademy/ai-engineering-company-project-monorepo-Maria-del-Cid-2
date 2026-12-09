@@ -18,7 +18,13 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from .api_client import APIError, NexovaAPI, NexovaIncidentWriter
 from .auth import create_mcp_auth
 from .config import Settings
-from .contracts import IncidentCreate, InventoryLookup, StatusUpdate
+from .contracts import (
+    IncidentCreate,
+    InventoryLookup,
+    InventoryResponseError,
+    StatusUpdate,
+    normalize_inventory_stock,
+)
 
 logger = logging.getLogger("nexova.mcp.audit")
 
@@ -272,24 +278,10 @@ def create_app(
             payload = await api.request("GET", path, params=params)
         except APIError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
-        if isinstance(payload, list):
-            if not payload:
-                raise ToolError("NOT_FOUND: no matching product")
-            if len(payload) > 1:
-                return {
-                    "outcome": "ambiguous",
-                    "candidates": [
-                        {"asset_id": item.get("id"), "sku": item.get("sku"), "name": item.get("name")}
-                        for item in payload
-                    ],
-                }
-            payload = payload[0]
-        if not isinstance(payload, dict) or "current_stock" not in payload:
-            raise ToolError("INVALID_UPSTREAM_RESPONSE: stock response is missing current_stock")
-        return {
-            "outcome": "found", "asset_id": payload.get("id"), "sku": payload.get("sku"),
-            "name": payload.get("name"), "current_stock": payload["current_stock"],
-        }
+        try:
+            return normalize_inventory_stock(payload)
+        except InventoryResponseError as exc:
+            raise ToolError(f"{exc.code}: {exc}") from exc
 
     @mcp.tool(name="write_inventory")
     async def _reject_inventory_write(asset_id: int, quantity: float) -> None:

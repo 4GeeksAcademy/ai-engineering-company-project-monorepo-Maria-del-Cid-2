@@ -109,7 +109,14 @@ puerto MCP y mantener privada la API interna.
 | `get_incident` | `incidents:read` | GET por ID numérico. Solo lectura. |
 | `create_incident` | `incidents:create` | Crea un ticket; `status` por defecto `open`. |
 | `update_incident_status` | `incidents:status` | PATCH del único campo `status`; la API valida transición. |
-| `get_inventory_stock` | `inventory:read` | GET por ID, SKU o nombre; reporta cero, ausencia o ambigüedad. |
+| `get_inventory_stock` | `inventory:read` | GET por ID, SKU o nombre; devuelve `found`, `NOT_FOUND` o candidatos `ambiguous`, sin elegir uno automáticamente. |
+
+La respuesta `found` incluye `asset_id`, `sku`, `name` y `current_stock`; cero es
+un resultado válido. Una búsqueda ambigua devuelve únicamente la lista de
+candidatos con ID, SKU y nombre. El servicio valida los campos requeridos de
+cada respuesta de la API, rechaza stock negativo o no finito y trata más de diez
+coincidencias como `INVALID_UPSTREAM_RESPONSE`, de acuerdo con el máximo del
+endpoint de lookup.
 
 `tools/list` no incluye herramientas fuera de los scopes del token. Cada llamada
 vuelve a comprobar el scope. Un intento de escritura de inventario se rechaza

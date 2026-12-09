@@ -1291,3 +1291,21 @@ tocar los archivos de usuario `langgraph-trace.json`, `services/api/.venv/` y
 ## Compatibilidad del adaptador LangChain MCP
 
 Se probo langchain-mcp-adapters==0.3.0 con mcp==1.30.0 en un entorno temporal, sin cambiar dependencias del repositorio. MultiServerMCPClient con Streamable HTTP descubrio get_incident y get_inventory_stock cuando el token client_credentials solicito incidents:read inventory:read. Si se omiten los scopes opcionales, la lista de tools queda vacia segun la politica del servidor. No se invocaron tools ni se modifico el grafo. Esta comprobacion no cierra la puerta de MCP Playground ni valida los nodos LangGraph. No se anadio la dependencia al proyecto. El servidor MCP local sigue disponible para desarrollo.
+
+## Migración del agente de soporte a MCP — fase 3, contrato de stock
+
+Se validó en el adaptador MCP la forma de las respuestas de inventario antes de
+exponerlas al cliente. `current_stock = 0` se conserva como producto encontrado;
+una lista vacía es `NOT_FOUND`; varias coincidencias devuelven `ambiguous` con
+ID, SKU y nombre, sin selección automática. Registros incompletos, stock
+negativo/no finito y más de diez coincidencias se rechazan como
+`INVALID_UPSTREAM_RESPONSE`. El límite de diez procede del endpoint de lookup
+de Inventory.
+
+Se añadieron pruebas de contrato para esos casos y documentación con ejemplos
+ficticios. La suite completa del servicio MCP pasó: **8 pruebas**. Sigue sin
+probarse con API real ni desde Playground. En fase 4 falta acordar límites de
+longitud para descripción, SKU y nombre y tamaño máximo del cuerpo MCP; el
+repositorio solo fija 120 caracteres para el título. También siguen pendientes
+las pruebas de transición mediante API aislada y los casos OAuth/auditoría no
+cubiertos por la suite local.

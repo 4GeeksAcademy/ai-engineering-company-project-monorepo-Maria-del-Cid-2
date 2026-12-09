@@ -219,3 +219,30 @@ scopes y el servidor correctamente devuelve una lista vacía. Con ambos scopes,
 `get_incident` y `get_inventory_stock`. No se invocaron tools ni se modificó el
 grafo. La integración con los nodos LangGraph sigue pendiente de superar la
 validación en MCP Playground.
+
+## Contrato de salida de stock
+
+El servicio MCP comprueba la respuesta de inventario antes de entregarla al
+cliente. Un producto con cero unidades sigue siendo un resultado encontrado:
+
+```json
+{
+  "outcome": "found",
+  "asset_id": 812,
+  "sku": "DEMO-CHAIR",
+  "name": "Silla de demostración",
+  "current_stock": 0
+}
+```
+
+Si una búsqueda por SKU o nombre devuelve varios productos, la tool responde
+`outcome: ambiguous` y presenta sus IDs, SKU y nombres para que el cliente pida
+una precisión. No elige el primer resultado. Una lista vacía se convierte en
+`NOT_FOUND`. Si la API devuelve un registro incompleto, stock negativo/no finito
+o más de las diez coincidencias que permite el endpoint, el MCP informa
+`INVALID_UPSTREAM_RESPONSE` en vez de adivinar el significado.
+
+Esta normalización quedó cubierta por pruebas de contrato para stock cero,
+ausencia, ambigüedad y respuestas upstream inválidas. La suite del servicio
+ejecutada localmente pasó: **8 pruebas**. Esto valida el contrato aislado; no
+prueba datos reales ni el flujo de MCP Playground.
