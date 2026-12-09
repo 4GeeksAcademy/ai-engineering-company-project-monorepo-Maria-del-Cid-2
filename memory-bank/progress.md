@@ -1251,3 +1251,34 @@ El servicio MCP quedó en el commit `107a772`; la investigación inicial y su
 guía de línea base están en `964acd8`. La configuración Keycloak, el ensayo en
 Playground y la migración del grafo no están cerrados; no desplegar mientras
 falten esas verificaciones.
+
+## Migración del agente de soporte a MCP — identidades de API y OAuth local
+
+Se amplió el límite de la API interna con el rol `mcp_incident_writer`, separado
+de `mcp_readonly`: solo permite `POST /api/incidents` y
+`PATCH /api/incidents/{id}/status`. El cliente MCP usa credenciales distintas
+para las herramientas de lectura y las de escritura. Las cuatro pruebas
+enfocadas de roles API pasan; las cuatro pruebas de contratos/cliente MCP
+seleccionadas también pasan.
+
+La usuaria eligió preparar Keycloak local con Docker. `docker-compose.mcp.yml`
+levanta Keycloak 26.8.2 ligado a `127.0.0.1:8081` y el realm local crea clientes
+separados para el agente de solo lectura, Playground y audience incorrecta. El
+issuer OIDC respondió 200 y se validaron tokens: el agente obtiene únicamente
+los scopes de lectura; el cliente Playground obtiene los cuatro scopes y el
+cliente negativo obtiene otra audience. Los secretos generados permanecen en el
+`.env.mcp.local` ignorado por Git.
+
+También se ejecutó el servidor MCP local en Streamable HTTP: el agente recibió
+200, una audience incorrecta y una petición sin Bearer recibieron 401 con
+`WWW-Authenticate`, y un intento de creación con token de lectura recibió 403.
+No se ejecutó ninguna escritura contra la API. La suite MCP completa pasó (6
+pruebas), la compilación Python pasó y las pruebas de roles API pasaron (4; 14
+subtests). El flujo se verificó con el cliente MCP en localhost; Playground web
+queda pendiente porque necesita una URL HTTPS pública temporal. Tampoco se han
+probado expiración JWT ni cuentas de servicio Nexova reales. La migración del
+grafo no ha comenzado.
+
+Los cambios de esta fase están locales y pendientes de revisión/commit. Se
+conservan sin tocar los archivos de usuario `langgraph-trace.json`,
+`services/api/.venv/` y `services/api/langgraph-evals.txt`.

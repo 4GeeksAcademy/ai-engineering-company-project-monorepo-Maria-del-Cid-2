@@ -19,8 +19,13 @@ class APIError(Exception):
 
 
 class NexovaAPI:
-    def __init__(self, settings: Settings, *, client: httpx.AsyncClient | None = None):
+    def __init__(
+        self, settings: Settings, *, client: httpx.AsyncClient | None = None,
+        username: str | None = None, password: str | None = None,
+    ):
         self.settings = settings
+        self.username = username or settings.api_username
+        self.password = password or settings.api_password
         self._client = client
         self._token: str | None = None
         self._token_expires_at = 0.0
@@ -50,7 +55,7 @@ class NexovaAPI:
             try:
                 response = await client.post(
                     "/api/auth/login",
-                    data={"username": self.settings.api_username, "password": self.settings.api_password},
+                    data={"username": self.username, "password": self.password},
                 )
             except (httpx.TimeoutException, httpx.RequestError) as exc:
                 raise APIError("TIMEOUT", "Nexova API authentication is unavailable") from exc
@@ -97,6 +102,17 @@ class NexovaAPI:
             return response.json()
         except ValueError as exc:
             raise APIError("INVALID_UPSTREAM_RESPONSE", "Nexova API response was not valid JSON") from exc
+
+
+class NexovaIncidentWriter(NexovaAPI):
+    """API client whose Nexova account can only create/update incidents."""
+
+    def __init__(self, settings: Settings, *, client: httpx.AsyncClient | None = None):
+        super().__init__(
+            settings, client=client,
+            username=settings.api_writer_username,
+            password=settings.api_writer_password,
+        )
 
 
 def _unverified_exp(token: str) -> float:

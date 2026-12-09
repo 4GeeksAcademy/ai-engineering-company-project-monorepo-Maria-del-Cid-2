@@ -115,12 +115,23 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    _enforce_mcp_readonly_access(user, request.method, request.url.path)
+    _enforce_mcp_identity_access(user, request.method, request.url.path)
     return user
 
 
-def _enforce_mcp_readonly_access(user: User, method: str, path: str) -> None:
-    """Keep the MCP service identity limited to its two required read APIs."""
+def _enforce_mcp_identity_access(user: User, method: str, path: str) -> None:
+    """Limit MCP API identities to their specific operations and resources."""
+    if user.role == UserRole.MCP_INCIDENT_WRITER:
+        is_incident_create = method == "POST" and path == "/api/incidents"
+        is_incident_status = method == "PATCH" and re.fullmatch(
+            r"/api/incidents/\d+/status", path
+        )
+        if not (is_incident_create or is_incident_status):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="MCP incident writer account cannot access this operation.",
+            )
+        return
     if user.role != UserRole.MCP_READONLY:
         return
     is_incident_read = method == "GET" and re.fullmatch(r"/api/incidents/\d+", path)

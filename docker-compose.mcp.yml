@@ -1,0 +1,19 @@
+services:
+  keycloak-mcp-dev:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm", "--hostname", "http://localhost:8081"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${MCP_KEYCLOAK_ADMIN_USERNAME:?Set MCP_KEYCLOAK_ADMIN_USERNAME in the shell}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${MCP_KEYCLOAK_ADMIN_PASSWORD:?Set MCP_KEYCLOAK_ADMIN_PASSWORD in the shell}
+      MCP_KEYCLOAK_AGENT_CLIENT_SECRET: ${MCP_KEYCLOAK_AGENT_CLIENT_SECRET:?Set local agent client secret}
+      MCP_KEYCLOAK_PLAYGROUND_CLIENT_SECRET: ${MCP_KEYCLOAK_PLAYGROUND_CLIENT_SECRET:?Set local Playground client secret}
+      MCP_KEYCLOAK_WRONG_AUDIENCE_CLIENT_SECRET: ${MCP_KEYCLOAK_WRONG_AUDIENCE_CLIENT_SECRET:?Set local wrong-audience client secret}
+      KC_HTTP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - mcp_keycloak_dev_data:/opt/keycloak/data
+      - ./mcps/keycloak-dev/realm:/opt/keycloak/data/import:ro
+
+volumes:
+  mcp_keycloak_dev_data:

@@ -5,7 +5,7 @@ import unittest
 
 import httpx
 
-from incident_inventory_mcp.api_client import APIError, NexovaAPI
+from incident_inventory_mcp.api_client import APIError, NexovaAPI, NexovaIncidentWriter
 from incident_inventory_mcp.config import Settings
 
 
@@ -21,6 +21,7 @@ class APIClientTests(unittest.IsolatedAsyncioTestCase):
             "https://id.example.invalid/realms/test", "nexova-support-mcp",
             "https://mcp.example.invalid/mcp", "http://api.example.invalid",
             "mcp-user", "secret",
+            "mcp-writer", "writer-secret",
         )
 
     async def test_login_is_separate_and_write_is_sent_once(self):
@@ -43,6 +44,26 @@ class APIClientTests(unittest.IsolatedAsyncioTestCase):
         )
         submitted = json.loads(self.requests[1][2])
         self.assertEqual(submitted, {"status": "resolved"})
+
+    async def test_incident_writes_use_the_separate_writer_identity(self):
+        bodies = []
+
+        def handler(request):
+            if request.url.path == "/api/auth/login":
+                from urllib.parse import parse_qsl
+
+                payload = dict(parse_qsl(request.content.decode()))
+                bodies.append((request.url.path, payload))
+                return httpx.Response(200, json={"access_token": _token()})
+            bodies.append((request.url.path, {}))
+            return httpx.Response(201, json={"id": 42001, "status": "open"})
+
+        async with httpx.AsyncClient(
+            base_url=self.settings.api_base_url, transport=httpx.MockTransport(handler)
+        ) as client:
+            writer = NexovaIncidentWriter(self.settings, client=client)
+            await writer.request("POST", "/api/incidents", json={"title": "Demo"})
+        self.assertIn(("/api/auth/login", {"username": "mcp-writer", "password": "writer-secret"}), bodies)
 
 
 if __name__ == "__main__":

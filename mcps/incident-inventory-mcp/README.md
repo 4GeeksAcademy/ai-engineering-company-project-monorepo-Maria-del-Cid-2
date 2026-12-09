@@ -8,11 +8,50 @@ Metadata y usa `mcpauth`; no activa la autenticación integrada de FastMCP.
 ## Configuración requerida
 
 Copiar `.env.example` a un fichero local excluido de Git y sustituir todos los
-valores ficticios. El repositorio no define el realm, host, audiencia ni los
-clientes Keycloak reales. `KEYCLOAK_ISSUER` debe ser el issuer exacto del realm
-(incluido `/realms/<realm>`), y `MCP_PUBLIC_URL` la URL HTTPS completa que se
-entregará a Playground y terminará en `/mcp`. En local solo se permite HTTP con
-`ALLOW_INSECURE_LOCAL_OIDC=true`; OAuth sigue siendo obligatorio.
+valores ficticios. El repositorio incluye un realm Keycloak local de desarrollo
+en `mcps/keycloak-dev/realm`; no es configuración de producción. Para otros
+entornos, `KEYCLOAK_ISSUER` debe ser el issuer exacto del realm (incluido
+`/realms/<realm>`), y `MCP_PUBLIC_URL` la URL HTTPS completa terminada en
+`/mcp`. En local solo se permite HTTP con `ALLOW_INSECURE_LOCAL_OIDC=true`;
+OAuth sigue siendo obligatorio.
+
+## Keycloak local
+
+Keycloak se ejecuta por separado para no modificar el compose normal del
+backoffice. Copiar `.env.mcp.example` a `.env.mcp.local`, sustituir cada
+placeholder por un valor aleatorio distinto y arrancarlo:
+
+```powershell
+docker compose -f docker-compose.mcp.yml --env-file .env.mcp.local up -d
+```
+
+El puerto `8081` queda ligado solo a `127.0.0.1`. El primer arranque importa el
+realm `nexova-mcp`; no habilita auto-registro de usuarios. Abrir
+`http://localhost:8081/admin` y revisa los tres clientes (`nexova-support-agent`,
+`mcp-playground-test` y `mcp-wrong-audience-test`). Los secretos se insertan
+desde `.env.mcp.local` al importar el realm y no forman parte del JSON
+versionado. El volumen `mcp_keycloak_dev_data` conserva el realm y los secretos
+entre reinicios. `docker compose -f docker-compose.mcp.yml down` lo conserva;
+`down -v` elimina ese estado y obliga a importar de nuevo el realm.
+
+El cliente del agente solo tiene scopes opcionales de lectura. El cliente de
+Playground tiene scopes de lectura y escritura de tickets para las pruebas. El
+tercer cliente firma un token con audiencia distinta para comprobar que MCP lo
+rechaza. Todos están separados; no se usa el token de Keycloak para llamar a la
+API Nexova.
+
+El Playground web permite añadir un header Bearer. Para probarlo, obtener un
+token de `mcp-playground-test` desde
+`http://localhost:8081/realms/nexova-mcp/protocol/openid-connect/token` con el
+grant `client_credentials` y pedir los scopes necesarios. Pegar únicamente ese
+token temporal en Playground; no introducir allí el secreto del cliente.
+Playground guarda los headers en `sessionStorage` durante la sesión y conecta
+desde su servidor. Por tanto, no podrá alcanzar Keycloak en `localhost` para
+emitir tokens: la emisión debe hacerse en tu equipo antes de pegar el Bearer.
+Para herramientas de solo lectura pedir `incidents:read inventory:read`; para
+el flujo de escritura autorizado, pedir además `incidents:create` y
+`incidents:status`. La documentación del Playground describe este flujo de
+headers, no un registro OAuth propio; Keycloak emite el token antes de conectar.
 
 Registrar clientes distintos para MCP Playground y para el agente. Ambos han
 de solicitar audience `MCP_AUDIENCE`; conceder al cliente del agente solo los
@@ -26,16 +65,19 @@ No necesitan un cliente MCP ni una cuenta de Keycloak individual para esa
 interacción. El cliente OAuth del agente es el proceso backend que llama al
 servidor MCP; Playground es otro cliente, usado para validar el servicio.
 
-`NEXOVA_API_USERNAME` y `NEXOVA_API_PASSWORD` son credenciales internas
-separadas del token MCP. Crear para ellas una cuenta Nexova dedicada con rol
-`mcp_readonly`; no reenviar el token del cliente Keycloak a la API. Ese rol se
-limita en la dependencia común de la API a los tres endpoints GET indicados en
-el README de `services/api`. Los roles `user`, `manager` y `admin` no son
-adecuados para esta credencial. Mantener la API en una red privada accesible
-solo por el backoffice y este servicio, y proteger la credencial con el gestor
-de secretos del despliegue. El control de scopes por tool se aplica además en
-este servicio. **No desplegar** hasta verificar la cuenta real y el aislamiento
-de red con el responsable del entorno.
+`NEXOVA_API_USERNAME` y `NEXOVA_API_PASSWORD` son credenciales internas de
+lectura, separadas del token MCP. Crear para ellas una cuenta Nexova dedicada
+con rol `mcp_readonly`. Las operaciones de escritura usan las variables
+separadas `NEXOVA_API_WRITER_USERNAME` y `NEXOVA_API_WRITER_PASSWORD` y una
+cuenta con rol `mcp_incident_writer`, limitada a creación y cambio de estado de
+tickets. No reenviar el token del cliente Keycloak a la API. Un administrador
+debe asignar los roles con `PUT /api/users/{id}`; el formulario de administración
+del backoffice no ofrece cuentas de servicio. Los roles `user`, `manager` y
+`admin` no son adecuados. Mantener la API en una red privada accesible solo por el
+backoffice y este servicio, y proteger ambas credenciales con el gestor de
+secretos del despliegue. Los scopes MCP autorizan el acceso a cada tool; el rol
+API correspondiente impone el límite en cada petición interna. **No desplegar**
+hasta verificar las dos cuentas reales y el aislamiento de red.
 
 ## Ejecutar
 
@@ -46,8 +88,14 @@ $env:MCP_AUDIENCE = '<audience-registrada>'
 $env:NEXOVA_API_BASE_URL = 'http://<api-interna>:8000'
 $env:NEXOVA_API_USERNAME = '<cuenta-servicio>'
 $env:NEXOVA_API_PASSWORD = '<secreto>'
+$env:NEXOVA_API_WRITER_USERNAME = '<cuenta-escritura-incidentes>'
+$env:NEXOVA_API_WRITER_PASSWORD = '<secreto-distinto>'
 python -m incident_inventory_mcp
 ```
+
+Para el realm local, cambia issuer y MCP URL por
+`http://localhost:8081/realms/nexova-mcp` y `http://localhost:8080/mcp`, y
+establece `$env:ALLOW_INSECURE_LOCAL_OIDC = 'true'` solo durante desarrollo.
 
 Para desarrollo local puede usarse el mismo transporte HTTP con OAuth, con
 issuer/MCP en localhost y `ALLOW_INSECURE_LOCAL_OIDC=true`. No se ofrece stdio

@@ -87,23 +87,21 @@ python -m pytest -q tests/pipelines/test_support_tool_http.py tests/pipelines/te
 
 ## Decisión de proveedor OAuth/OIDC
 
-La usuaria aprobó Keycloak como proveedor OIDC autogestionado. La propuesta
-separa los clientes de Playground y del agente, y reserva scopes de escritura
-para clientes autorizados. Es una decisión de arquitectura; el repositorio no
-contiene todavía el issuer, realm, audience, URL desplegada, credenciales ni
-registro efectivo de esos clientes. Se configurarán por entorno y no se
-inventarán valores de despliegue.
+La usuaria aprobó Keycloak como proveedor OIDC autogestionado. Se preparó un
+realm local `nexova-mcp` en Docker, ligado solo a `127.0.0.1:8081`. Sus clientes
+de prueba separan el agente (lectura), Playground (lectura y escritura de
+tickets) y audience incorrecta. Esto es únicamente configuración de desarrollo;
+no son valores ni registros de producción. Los secretos locales están en
+`.env.mcp.local`, excluido de Git.
 
 La API actual solo confía en sus JWT HS256 locales y no acepta directamente un
 token OIDC de Keycloak. Tampoco se encontró un mecanismo de delegación de
-identidad hacia ella. Por tanto, el token MCP no se reenviará. La estrategia
-propuesta para el agente es una identidad de API separada, no administradora,
-con acceso de lectura; aún hay que verificar cómo se emite y limita esa
-credencial. La API hoy no filtra lecturas por usuario/recurso y permite a todo
-usuario autenticado crear/cambiar tickets. Los scopes del MCP serán una barrera
-efectiva solo si el servicio interno no queda expuesto a otros clientes y sus
-credenciales se limitan como está previsto. No se desplegará hasta verificar
-esa frontera de permisos.
+identidad hacia ella. Por tanto, el token MCP no se reenvía. Se implementaron
+dos roles de API acotados: `mcp_readonly` para GET de lectura y
+`mcp_incident_writer` solo para crear incidentes y cambiar su estado. El
+servicio requiere credenciales distintas para ambas identidades. Las pruebas
+unitarias verifican las allowlists; las cuentas reales en la API siguen sin
+crearse ni probarse.
 
 ## Compatibilidad de bibliotecas: investigación inicial
 
@@ -131,17 +129,26 @@ esa frontera de permisos.
 - [MCP Auth Python SDK](https://github.com/mcp-auth/python)
 - [LangChain MCP Adapters](https://github.com/langchain-ai/langchain-mcp-adapters)
 
-## Próximas comprobaciones
+## Comprobaciones de OAuth local
 
-- Configurar Keycloak por variables de entorno e identificar en el entorno de
-  prueba su issuer, audience, scopes y clientes reales, sin guardar secretos.
-- Demostrar la estrategia de identidad de API sin reenviar el token MCP ni
-  conceder al agente permisos de escritura.
-- Instalar versiones fijadas en un entorno temporal y comprobar
-  `FastMCP` + `mcpauth` + `langchain-mcp-adapters` sin activar la autenticación
-  integrada de FastMCP.
-- Después de cerrar estos puntos, terminar la matriz de permisos y avanzar a
-  la fase de transporte.
+- Keycloak 26.8.2 importó el realm y publica issuer
+  `http://localhost:8081/realms/nexova-mcp`. Token de agente validado con
+  audience `nexova-support-mcp` y scopes `incidents:read inventory:read`; al
+  pedir scopes de escritura, Keycloak lo rechaza.
+- Token de Playground validado con los cuatro scopes. El cliente de audiencia
+  incorrecta emite `nexova-other-api`.
+- El servidor MCP local aceptó el token del agente (`200`), rechazó el token de
+  otra audiencia (`401` con `WWW-Authenticate`) y rechazó la petición sin token
+  (`401` con metadatos de recurso). El intento de crear incidente con el token
+  de solo lectura devolvió `403`; no se llamó a la API Nexova.
+- MCP Playground no emite tokens OAuth: requiere que el cliente proporcione un
+  Bearer. Su servidor remoto tampoco puede alcanzar Keycloak en `localhost`.
+  Para validarlo contra MCP hace falta una URL HTTPS pública temporal del
+  servicio; no se ha abierto ningún puerto público.
+- FastMCP + mcpauth se montan localmente con Streamable HTTP. La suite del
+  servicio pasa en Windows con seis pruebas; la prueba real de cliente/servidor
+  anterior completa el chequeo de issuer, audience y scopes. La versión fijada
+  de `langchain-mcp-adapters` aún debe probarse con el grafo.
 
 ## Avance de implementación: servidor y contratos
 
@@ -160,10 +167,13 @@ llamada a la API. El cliente interno obtiene un JWT Nexova separado, aplica
 timeout y no reintenta escrituras. La telemetría registra tool, cliente
 verificado, resultado y correlación, sin argumentos ni tokens.
 
-Las comprobaciones locales disponibles (compilación/import y pruebas ASGI con
-token ausente y scope insuficiente simulado) no validan todavía JWT emitidos por
-Keycloak, caducidad, audiencia incorrecta, Playground ni llamadas a una API
-Nexova real. El proveedor y los clientes aún no están configurados.
+La compilación Python, las seis pruebas del servicio, y las cuatro pruebas de
+roles de API pasan. Se comprobó el issuer, la audience y los scopes de tokens
+Keycloak locales, además de la petición MCP con token ausente, audience
+incorrecta y scope insuficiente. No se probó todavía expiración JWT, conexión a
+una API Nexova real ni Playground web; no se publicó el puerto MCP. La cuenta de
+lectura y la cuenta de escritura de la API aún deben aprovisionarse en un
+entorno aislado.
 
 Durante la revisión se confirmó que `user` puede crear y cambiar tickets y
 acceder a otras rutas autenticadas. Se añadió a la API el rol `mcp_readonly`,
@@ -176,3 +186,19 @@ en MCP no sustituye esta comprobación.
 Las personas usuarias seguirán usando el backoffice; OAuth de MCP identifica al
 cliente backend del agente y al cliente separado de Playground. No se requiere
 que las personas usuarias abran una conexión MCP.
+
+## Identidades MCP y Keycloak de desarrollo
+
+El archivo `docker-compose.mcp.yml` mantiene Keycloak separado del compose del
+backoffice. `.env.mcp.example` muestra las variables esperadas; copiarlo a
+`.env.mcp.local` e introducir secretos distintos antes de arrancar. La
+configuración local comprobada escucha solo en loopback. `mcp-playground-test`
+es un cliente de pruebas, no se debe registrar ese secreto en un servicio
+remoto. Para emitir tokens localmente se usa el grant `client_credentials` y se
+pide el scope separado por espacios; no imprimir ni guardar el token en el
+repositorio.
+
+En la prueba de transporte se usó el SDK MCP de cliente con Streamable HTTP.
+`tools/list` devolvió solo las herramientas cubiertas por el scope, y cada
+`tools/call` vuelve a comprobarlo. Una lectura MCP correcta no demuestra que la
+cuenta de servicio pueda acceder a la API: son dos validaciones independientes.

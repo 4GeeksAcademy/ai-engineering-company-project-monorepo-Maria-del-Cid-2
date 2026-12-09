@@ -19,6 +19,8 @@ class Settings:
     api_base_url: str
     api_username: str
     api_password: str
+    api_writer_username: str = ""
+    api_writer_password: str = ""
     api_timeout_seconds: float = 3.0
 
     @classmethod
@@ -30,6 +32,8 @@ class Settings:
             "NEXOVA_API_BASE_URL": "api_base_url",
             "NEXOVA_API_USERNAME": "api_username",
             "NEXOVA_API_PASSWORD": "api_password",
+            "NEXOVA_API_WRITER_USERNAME": "api_writer_username",
+            "NEXOVA_API_WRITER_PASSWORD": "api_writer_password",
         }
         values = {field: os.environ.get(env_name, "").strip() for env_name, field in names.items()}
         missing = [env_name for env_name, field in names.items() if not values[field]]

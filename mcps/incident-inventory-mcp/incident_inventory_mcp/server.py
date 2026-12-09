@@ -15,7 +15,7 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .api_client import APIError, NexovaAPI
+from .api_client import APIError, NexovaAPI, NexovaIncidentWriter
 from .auth import create_mcp_auth
 from .config import Settings
 from .contracts import IncidentCreate, InventoryLookup, StatusUpdate
@@ -176,10 +176,14 @@ class ScopeHTTPGate:
         await self.app(scope, replay_receive, send)
 
 
-def create_app(settings: Settings | None = None, api: NexovaAPI | None = None) -> Starlette:
+def create_app(
+    settings: Settings | None = None, api: NexovaAPI | None = None,
+    writer: NexovaIncidentWriter | None = None,
+) -> Starlette:
     settings = settings or Settings.from_env()
     auth = create_mcp_auth(settings, sorted(set(TOOL_SCOPES.values())))
     api = api or NexovaAPI(settings)
+    writer = writer or NexovaIncidentWriter(settings)
     mcp = FastMCP("Nexova Incident and Inventory")
     mcp.add_middleware(ToolAuthorizationMiddleware(auth))
 
@@ -219,7 +223,7 @@ def create_app(settings: Settings | None = None, api: NexovaAPI | None = None) -
         except Exception as exc:
             raise ToolError(f"INVALID_ARGUMENTS: {exc}") from exc
         try:
-            return await api.request("POST", "/api/incidents", json=payload.model_dump())
+            return await writer.request("POST", "/api/incidents", json=payload.model_dump())
         except APIError as exc:
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
@@ -238,7 +242,7 @@ def create_app(settings: Settings | None = None, api: NexovaAPI | None = None) -
         except Exception as exc:
             raise ToolError(f"INVALID_ARGUMENTS: {exc}") from exc
         try:
-            return await api.request(
+            return await writer.request(
                 "PATCH", f"/api/incidents/{incident_id}/status", json=payload.model_dump()
             )
         except APIError as exc:
