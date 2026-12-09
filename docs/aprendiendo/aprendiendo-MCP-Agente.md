@@ -263,3 +263,19 @@ cubiertos por la suite: **9 pruebas pasaron**. No son pruebas en Playground ni
 contra una API de prueba. La API interna no se ha cambiado para imponer los
 límites de texto adicionales; los impone el servicio MCP según la decisión de
 alcance aprobada.
+
+## Fase 2: matriz de permisos comprobable
+
+El realm local asigna al cliente backend `nexova-support-agent` solo los scopes
+de lectura; `mcp-playground-test` puede solicitar los cuatro scopes; el cliente
+negativo `mcp-wrong-audience-test` recibe una audiencia distinta y debe ser
+rechazado antes del descubrimiento de tools. La matriz completa con las tools
+permitidas está en el README del servicio.
+
+Se añadieron pruebas de middleware para comprobar por separado `tools/list` y
+`tools/call` en perfiles de agente y Playground. El agente ve y puede invocar
+solo `get_incident` y `get_inventory_stock`; el cliente Playground puede
+invocar las cuatro tools con sus scopes concedidos. Una llamada directa a una
+tool no autorizada se deniega aunque no aparezca en la lista. La prueba también
+confirma que `write_inventory` se rechaza aun con scopes privilegiados, antes
+de llegar al handler.

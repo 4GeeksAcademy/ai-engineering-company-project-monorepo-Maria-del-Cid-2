@@ -1324,3 +1324,16 @@ cuerpo excesivo antes del downstream. `py_compile` y `git diff --check` pasaron.
 Estos límites solo están aplicados en el servicio MCP; no se modificaron los
 contratos de creación de inventario ni la API Nexova. Playground y la prueba con
 identidades/cuentas API siguen pendientes.
+
+## Migración del agente de soporte a MCP — fase 2, matriz de permisos
+
+Se documentó la matriz de clientes locales en el README MCP: agente con
+`incidents:read` y `inventory:read`; Playground con los cuatro scopes; cliente
+negativo con audience incorrecta y scope de lectura, rechazado con 401 antes de
+la lista de tools. Se añadieron pruebas de regresión que verifican por separado
+el filtrado de `tools/list`, la autorización de `tools/call` y la denegación de
+escritura de inventario incluso con scopes privilegiados.
+
+La cobertura de matriz usa contextos de autorización simulados para el
+middleware; no sustituye la validación de tokens firmados con Keycloak ni la
+prueba de Playground, que siguen como puertas externas pendientes.

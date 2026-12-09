@@ -53,6 +53,23 @@ el flujo de escritura autorizado, pedir además `incidents:create` y
 `incidents:status`. La documentación del Playground describe este flujo de
 headers, no un registro OAuth propio; Keycloak emite el token antes de conectar.
 
+### Matriz de autorización local
+
+La matriz corresponde a los clientes del realm versionado de desarrollo. Los
+scopes son los que cada cliente puede solicitar; la lista real de tools se
+filtra por los scopes presentes en cada token.
+
+| Cliente local | Audience | Scopes solicitables | Tools visibles e invocables |
+| --- | --- | --- | --- |
+| `nexova-support-agent` | `nexova-support-mcp` | `incidents:read`, `inventory:read` | `get_incident`, `get_inventory_stock` |
+| `mcp-playground-test` | `nexova-support-mcp` | Los cuatro scopes de la tabla de tools | Las cuatro tools; escritura solo para pruebas aisladas |
+| `mcp-wrong-audience-test` | `nexova-other-api` | `incidents:read` | Ninguna: MCP rechaza el token con HTTP 401 antes de listar o invocar |
+
+`tools/list` y `tools/call` se validan de forma independiente. La lista filtra
+las tools no cubiertas por el scope, y cada llamada vuelve a comprobarlo aunque
+el cliente intente invocar directamente una tool oculta. La audiencia inválida
+se rechaza en la autenticación HTTP, antes de llegar a esa política por tool.
+
 Registrar clientes distintos para MCP Playground y para el agente. Ambos han
 de solicitar audience `MCP_AUDIENCE`; conceder al cliente del agente solo los
 scopes `incidents:read` e `inventory:read`. Asignar `incidents:create` y
