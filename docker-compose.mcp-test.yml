@@ -1,0 +1,33 @@
+services:
+  mcp-test-api:
+    image: ${MCP_TEST_API_IMAGE:?Set MCP_TEST_API_IMAGE to the built backend image}
+    profiles: [mcp-test]
+    command:
+      [
+        "sh",
+        "-c",
+        "python /tmp/prepare_mcp_test_api.py && uvicorn app.main:app --host 0.0.0.0 --port 8000",
+      ]
+    environment:
+      SECRET_KEY: ${MCP_TEST_API_SECRET_KEY:?Set an isolated test-only API JWT secret}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "15"
+      AUTH_DB_PATH: /var/lib/nexova-mcp-test/auth.json
+      INCIDENTS_DB_PATH: /var/lib/nexova-mcp-test/incidents.json
+      DATABASE_URL: sqlite:////var/lib/nexova-mcp-test/inventory.sqlite3
+      PYTHONPATH: /app/services/api
+      MCP_TEST_ADMIN_EMAIL: ${MCP_TEST_ADMIN_EMAIL:?Set a local test admin identity}
+      MCP_TEST_ADMIN_PASSWORD: ${MCP_TEST_ADMIN_PASSWORD:?Set a local test admin password}
+      MCP_TEST_READ_EMAIL: ${MCP_TEST_READ_EMAIL:?Set a local test read identity}
+      MCP_TEST_READ_PASSWORD: ${MCP_TEST_READ_PASSWORD:?Set a local test read password}
+      MCP_TEST_WRITER_EMAIL: ${MCP_TEST_WRITER_EMAIL:?Set a local test writer identity}
+      MCP_TEST_WRITER_PASSWORD: ${MCP_TEST_WRITER_PASSWORD:?Set a local test writer password}
+    volumes:
+      - mcp_test_api_data:/var/lib/nexova-mcp-test
+      - ./scripts/prepare_mcp_test_api.py:/tmp/prepare_mcp_test_api.py:ro
+    ports:
+      - "127.0.0.1:8002:8000"
+
+volumes:
+  mcp_test_api_data:
+    name: ${MCP_TEST_API_VOLUME:?Set the isolated API test volume name}

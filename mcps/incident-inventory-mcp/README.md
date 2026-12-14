@@ -49,6 +49,31 @@ Configura `KEYCLOAK_ISSUER` del servicio MCP con ese mismo origen y
 local, elimina `MCP_KEYCLOAK_PUBLIC_URL` del entorno y recrea el contenedor. No
 mantengas públicos los túneles después de la validación.
 
+## API aislada para pruebas MCP
+
+No uses las cuentas ni el almacenamiento del backoffice para Playground. La
+API de prueba usa un volumen TinyDB propio para autenticación/incidentes y
+SQLite para inventario; solo escucha en `127.0.0.1:8002`. El fixture crea un
+administrador temporal, el ticket ficticio `1` y tres productos `NXV-MCP-TEST-*`
+(incluye stock cero y dos nombres ambiguos). No carga datos de Nexova.
+
+Después de tener la imagen backend local construida, prepara credenciales
+aleatorias locales y levanta el contenedor aislado:
+
+```powershell
+.\scripts\new_mcp_test_env.ps1
+docker compose --project-name nexova-mcp-test --env-file .env.mcp.test.local -f docker-compose.mcp-test.yml --profile mcp-test up -d
+.\scripts\provision_mcp_test_accounts.ps1
+```
+
+Los dos scripts no imprimen contraseñas ni tokens. La cuenta administrativa
+existe solo dentro del volumen de prueba; las cuentas de lectura/escritura se
+crean por `POST /api/users` y reciben sus roles con `PUT /api/users/{id}`. El
+servicio MCP debe apuntar a `http://localhost:8002` y usar los emails/passwords
+de lectura y escritura guardados en `.env.mcp.test.local`. Ese fichero está
+ignorado por Git. Al terminar la validación, detén el contenedor; eliminar el
+volumen borra el fixture y obliga a generarlo de nuevo.
+
 El cliente del agente solo tiene scopes opcionales de lectura. El cliente de
 Playground tiene scopes de lectura y escritura de tickets para las pruebas. El
 tercer cliente firma un token con audiencia distinta para comprobar que MCP lo

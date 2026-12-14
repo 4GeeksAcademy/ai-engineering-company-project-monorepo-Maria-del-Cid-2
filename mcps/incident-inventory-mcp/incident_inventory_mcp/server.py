@@ -21,6 +21,10 @@ from .auth import create_mcp_auth
 from .config import Settings
 from .contracts import (
     IncidentCreate,
+    IncidentCategory,
+    IncidentOrigin,
+    IncidentBranch,
+    IncidentStatus,
     InventoryLookup,
     InventoryResponseError,
     StatusUpdate,
@@ -224,8 +228,8 @@ def create_app(
     async def create_incident(
         title: Annotated[str, Field(min_length=1, max_length=120)],
         description: Annotated[str, Field(min_length=1, max_length=4000)],
-        category: str, origin: str, branch: str,
-        status: str = "open",
+        category: IncidentCategory, origin: IncidentOrigin, branch: IncidentBranch,
+        status: IncidentStatus = "open",
     ) -> dict[str, Any]:
         """Create an Incident Manager ticket. Requires incidents:create.
 
@@ -249,7 +253,7 @@ def create_app(
             raise ToolError(f"{exc.code}: {exc.message}") from exc
 
     @mcp.tool
-    async def update_incident_status(incident_id: int, status: str) -> dict[str, Any]:
+    async def update_incident_status(incident_id: int, status: IncidentStatus) -> dict[str, Any]:
         """Change only a ticket's status. Requires incidents:status.
 
         incident_id is the numeric Incident Manager ID. Allowed statuses are

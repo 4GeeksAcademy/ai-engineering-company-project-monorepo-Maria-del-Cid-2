@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+
+IncidentCategory: TypeAlias = Literal[
+    "technical_failure", "process_error", "client_complaint", "candidate_issue",
+    "staff_issue", "sla_breach", "data_quality", "other",
+]
+IncidentOrigin: TypeAlias = Literal["customer", "branch", "internal"]
+IncidentBranch: TypeAlias = Literal[
+    "central", "valencia_operations", "miami_office", "remote",
+]
+IncidentStatus: TypeAlias = Literal["open", "in_progress", "resolved", "discarded"]
 
 
 class StrictInput(BaseModel):
@@ -16,17 +27,14 @@ class IncidentCreate(StrictInput):
     description: str = Field(
         min_length=1, max_length=4000, description="Incident details (up to 4000 characters)"
     )
-    category: Literal[
-        "technical_failure", "process_error", "client_complaint", "candidate_issue",
-        "staff_issue", "sla_breach", "data_quality", "other",
-    ]
-    origin: Literal["customer", "branch", "internal"]
-    branch: Literal["central", "valencia_operations", "miami_office", "remote"]
-    status: Literal["open", "in_progress", "resolved", "discarded"] = "open"
+    category: IncidentCategory
+    origin: IncidentOrigin
+    branch: IncidentBranch
+    status: IncidentStatus = "open"
 
 
 class StatusUpdate(StrictInput):
-    status: Literal["open", "in_progress", "resolved", "discarded"]
+    status: IncidentStatus
 
 
 class InventoryLookup(StrictInput):
