@@ -5,8 +5,6 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from pydantic import SecretStr
-
 from app.knowledge_base.documents import KnowledgeChunk
 from app.knowledge_base.pipeline import aquery, knowledge_graph
 from app.knowledge_base.tool_contracts import LookupFailure, ProductBySku, StockFound, TicketLookup
@@ -68,7 +66,6 @@ class SupportRoutingTests(unittest.IsolatedAsyncioTestCase):
             inventory.assert_not_called()
 
     async def test_ticket_timeout_continues_to_inventory_without_rag(self) -> None:
-        token = SecretStr("isolated-test-token")
         with (
             patch("app.knowledge_base.traces.trace_repository.save") as save,
             patch("app.knowledge_base.pipeline.retrieve") as retrieve,
@@ -77,9 +74,9 @@ class SupportRoutingTests(unittest.IsolatedAsyncioTestCase):
                 asset_id=7, sku="NX-1", name="Teclado", current_stock=0,
             )) as inventory,
         ):
-            answer = await aquery("¿En qué estado está el ticket 42 y hay stock del SKU NX-1?", user_id=42, bearer=token)
-            ticket.assert_awaited_once_with(TicketLookup(incident_id=42), token=token)
-            inventory.assert_awaited_once_with(ProductBySku(sku="NX-1"), token=token)
+            answer = await aquery("¿En qué estado está el ticket 42 y hay stock del SKU NX-1?", user_id=42)
+            ticket.assert_awaited_once_with(TicketLookup(incident_id=42))
+            inventory.assert_awaited_once_with(ProductBySku(sku="NX-1"))
             retrieve.assert_not_called()
             first, second = answer.splitlines()
             self.assertIn("no respondió a tiempo", first)
@@ -96,7 +93,7 @@ class SupportRoutingTests(unittest.IsolatedAsyncioTestCase):
                  ("recover", "inventory"), ("inventory", "compose"), ("compose", "__end__")],
             )
             self.assertEqual(events[-1]["outcome"], "partial")
-            for private_value in (token.get_secret_value(), "NX-1", "Teclado"):
+            for private_value in ("NX-1", "Teclado"):
                 self.assertNotIn(private_value, str(events))
 
 

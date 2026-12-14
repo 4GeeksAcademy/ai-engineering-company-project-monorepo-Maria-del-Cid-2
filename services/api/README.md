@@ -61,27 +61,47 @@ payloads, puntuaciones ni resultados de Qdrant.
 
 ### Herramientas de consulta del agente de soporte
 
-Los adaptadores asíncronos de `app.knowledge_base.live_tools` hacen únicamente
-GET con el Bearer del solicitante. El destino interno `SUPPORT_API_BASE_URL`
-es `http://127.0.0.1:8000` por defecto (también dentro del contenedor backend).
-Si se usa otro puerto local, configura el origen del backend en el servidor,
-nunca a partir de la pregunta o del header `Host`. Usa HTTPS si el JWT sale
-del host. No se siguen redirecciones ni se usan proxies del entorno.
+Los adaptadores asíncronos de `app.knowledge_base.live_tools` descubren e
+invocan por Streamable HTTP las tools de lectura `get_incident` y
+`get_inventory_stock` del servidor MCP. Obtienen un token OAuth de Keycloak
+mediante `client_credentials`, limitado a `incidents:read inventory:read`; el
+JWT de sesión del usuario autenticado en Nexova no se reenvía al MCP ni a la
+API interna. El usuario sigue autenticándose para acceder a
+`POST /api/knowledge/query`. Las herramientas de escritura no se cargan en el
+grafo.
 
-- Ticket: el agente consulta `GET /api/incidents/{incident_id}` y puede responder
+En Docker Desktop local, el servicio `backend` usa como valores por defecto
+`SUPPORT_MCP_URL=http://host.docker.internal:8080/mcp` y
+`SUPPORT_MCP_TOKEN_URL=http://host.docker.internal:8081/realms/nexova-mcp/protocol/openid-connect/token`.
+Configura `SUPPORT_MCP_CLIENT_ID`, `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` y
+`SUPPORT_MCP_TIMEOUT_SECONDS` en el `.env` local ignorado por Git. En cualquier
+entorno compartido o desplegado, sustituye esas URLs por endpoints privados
+HTTPS. Si MCP no está configurado o disponible, el agente comunica el fallo de
+ticket o inventario y conserva los resultados RAG y de otras fuentes.
+
+- Ticket: la tool MCP consulta `GET /api/incidents/{incident_id}` y el agente puede responder
   con el estado, título, descripción, fecha de creación, última actualización,
   origen y categoría. Por ejemplo: «¿Cuándo se creó el ticket 42 y cuál es su
   origen?». «Ficha del ticket 42» muestra todos estos campos. La respuesta se
   forma a partir del registro del gestor, sin enviar la descripción al modelo.
-- Producto: `GET /api/inventory/products/{asset_id}` por ID, o
+- Producto: la tool MCP consulta `GET /api/inventory/products/{asset_id}` por ID, o
   `GET /api/inventory/products/lookup?field=sku&value=...` por SKU (`field=name`
   por nombre). La búsqueda compara el texto completo sin distinguir mayúsculas
   y recorta espacios exteriores. Devuelve hasta diez coincidencias, sin usar la
   caché del listado; calcula el stock con los movimientos actuales.
-- Cada herramienta tiene un plazo total de 3 segundos para la lectura HTTP.
+- La discovery de tools se hace una vez por token y se cachea, con un plazo
+  configurable de 30 segundos por defecto (`SUPPORT_MCP_DISCOVERY_TIMEOUT_SECONDS`).
+  Cada invocación de tool tiene su propio plazo configurable de 30 segundos por
+  defecto (`SUPPORT_MCP_TIMEOUT_SECONDS`).
   Los adaptadores distinguen ausencia, falta de acceso, timeout, servicio no
   disponible y respuesta inválida. Una coincidencia ambigua no se elige
   automáticamente y cero unidades no significa producto inexistente.
+
+El cliente OAuth `nexova-support-agent` del grafo solo recibe scopes de lectura.
+El MCP comprueba los scopes al listar y al invocar tools; sus credenciales no
+son las credenciales usadas por el MCP para llamar a la API Nexova. La
+identidad interna acotada del servidor MCP se documenta en
+`mcps/incident-inventory-mcp/README.md`.
 
 El chat usa el mismo `POST /api/knowledge/query` y sigue recibiendo `answer`.
 El grafo de soporte decide con reglas locales en español: las preguntas de
@@ -123,29 +143,32 @@ respuesta ni el error original del agente.
 ### Verificación del agente: offline y en vivo
 
 Las evals en `tests/pipelines/` ejecutan el grafo compilado. En
-`test_support_tool_http.py` se sustituye **solo el transporte HTTP**: las tools
-construyen los GET y procesan los datos y errores como en el backend. Una
-lectura lenta comprueba que la petición se cancela tras 3 segundos. La prueba
+`test_support_mcp_tools.py` se simula el cliente MCP para comprobar argumentos,
+adaptación de contratos, stock cero, ambigüedad, ausencia, respuestas inválidas,
+timeouts y configuración OAuth incompleta. Estas pruebas no acreditan la
+conexión con el servidor desplegado. La prueba
 de `tests/test_inventory_api.py` para búsqueda exacta comprueba la ruta con una
 base temporal y el listado cacheado. Estas pruebas no acreditan el despliegue.
 
-Para comprobar la integración en vivo, en un entorno autorizado y con la misma
-cuenta para todas las operaciones:
+Para comprobar la integración local cuando Keycloak y el MCP estén activos:
 
-1. En `/docs`, usa **Authorize** y consulta `GET /api/incidents/{incident_id}`
-   y `GET /api/inventory/products/{asset_id}` con IDs existentes. Anota el
-   estado y `current_stock`; no crees registros para probar.
-2. Desde el chat pregunta «¿En qué estado está el ticket 42 y qué stock hay del
-   producto 7?», sustituyendo **ambos** IDs. Compara los dos valores con los
-   GET del paso anterior; si discrepan, vuelve a leer los detalles para
-   descartar un cambio concurrente. La pregunta genera una traza normal.
-3. En Swagger consulta `GET /api/knowledge/traces?limit=5`. Identifica la
-   entrada **nueva** por `question`, `created_at` y `answer`, no solo por su
-   posición en la lista. Dentro de `events`, los eventos `source` con fase
-   `started` deben ser `ticket` y `inventory`, en ese orden y sin `rag`;
-   ambos cierres deben indicar `found` y el último evento debe indicar `success`.
-   Si no aparece la entrada o el endpoint devuelve `503`, no des por verificada
-   la persistencia. No compartas credenciales, JWT ni descripciones de tickets.
+1. Configura `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` en el `.env` local del backend
+   con el secreto del cliente agente definido en `.env.mcp.local`; no copies el
+   resto de secretos MCP al backend. Reinicia `backend` para que Compose lo
+   inyecte. No compartas el secreto.
+2. Desde el backoffice, con un usuario autenticado, consulta un ticket y un
+   producto que ya existan en el entorno. Después repite con una consulta mixta
+   y con una pregunta documental pura. No uses datos de producción para pruebas.
+3. Revisa `GET /api/knowledge/traces?limit=5`: las consultas de ticket e
+   inventario deben mostrar los eventos `ticket`/`inventory`; la pregunta
+   documental no debe llamar a esas tools. Una falla MCP en la consulta mixta
+   debe conservar la respuesta de las otras fuentes.
+4. Revisa los logs del servidor MCP para confirmar las invocaciones permitidas;
+   nunca guardes ni compartas tokens, secretos o contenido sensible.
+
+Las pruebas automatizadas de cliente no reemplazan esta comprobación en vivo.
+La validación de MCP Playground con la URL pública reenviada de Codespaces
+también permanece pendiente y debe documentarse aparte.
 
 ### Telemetría de solicitudes
 

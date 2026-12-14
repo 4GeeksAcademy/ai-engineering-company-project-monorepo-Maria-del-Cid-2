@@ -19,6 +19,8 @@ class UserRole(str, Enum):
     ADMIN = "admin"
     MANAGER = "manager"
     USER = "user"
+    MCP_READONLY = "mcp_readonly"
+    MCP_INCIDENT_WRITER = "mcp_incident_writer"
 
 
 # ── User ─────────────────────────────────────────────────────────────────────

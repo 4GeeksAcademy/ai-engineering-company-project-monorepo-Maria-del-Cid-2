@@ -1198,3 +1198,248 @@ disponible en el entorno: las dos funciones de prueba se ejecutaron
 directamente y pasaron, aunque la suite con el runner queda pendiente. Se
 contrastó la guía con el informe, el código y la documentación de `data/`.
 Fase 4 completada localmente; sin commit ni push.
+
+## Migración del agente de soporte a MCP — investigación inicial
+
+Se revisaron el Memory Bank, los README de `mcps/`, `services/`, `services/api/`,
+`agents/` y `docs/`, la guía previa de herramientas LangGraph y el recorrido
+actual entre el backoffice, `POST /api/knowledge/query`, LangGraph, Incident
+Manager e Inventory. Se confirmó que los nodos actuales usan HTTP directo con
+el Bearer Nexova del usuario y que las pruebas cubren rutas simuladas.
+
+Línea base enfocada: **35 pasadas, 1 omitida y 19 subtests pasados** en un
+contenedor temporal; las operaciones de escritura de las pruebas usan bases
+efímeras. No se ejecutaron pruebas vivas ni seeds. La autenticación existente
+es un JWT local HS256; no se encontró proveedor OAuth/OIDC, issuer, audience,
+scopes ni registros de MCP Playground/agente. La usuaria aprobó Keycloak
+autogestionado como proveedor; issuer, realm, audience, URL, clientes y
+credenciales reales siguen pendientes de obtener del entorno de prueba.
+
+Se documentó el recorrido comprobado, contratos, línea base, la decisión de
+Keycloak y la limitación actual de identidad entre MCP y API en
+`docs/aprendiendo/aprendiendo-MCP-Agente.md`. La resolución aislada de
+dependencias confirmó que FastMCP 2.14.7, mcpauth 0.2.0b1 y
+langchain-mcp-adapters 0.3.0 se pueden resolver juntos; aún no confirma el
+montaje ni el flujo OAuth en ejecución. No se modificó código de producto.
+Los archivos sin seguimiento `langgraph-trace.json`, `services/api/.venv/` y
+`services/api/langgraph-evals.txt` estaban presentes al comenzar y se preservan.
+
+## Migración del agente de soporte a MCP — servicio y permisos pendientes
+
+Se implementó localmente `mcps/incident-inventory-mcp/`: servicio FastMCP por
+Streamable HTTP, Protected Resource Metadata y validación OAuth mediante
+`mcpauth`; configuración externa sin valores reales inventados; cuatro
+contratos/tools; cliente API con credencial Nexova separada; filtros de scope,
+errores tipados y logs sin payloads sensibles. Se actualizó el README operativo
+y la guía de aprendizaje. Las personas usuarias continuarán entrando por el
+backoffice; el agente backend y Playground son los clientes MCP.
+
+La compilación Python y `git diff --check` pasaron. Hay pruebas ASGI que cubren
+metadata, ausencia de Bearer y scope insuficiente simulado, y pruebas de
+contratos/cliente. La integración con un emisor Keycloak real y las pruebas de
+Playground siguen pendientes porque no existe configuración de realm/issuer,
+audience o clientes en el repositorio.
+
+Para cubrir ese límite se añadió el rol `mcp_readonly` a la API. Su
+autorización común permite solo los GET de detalle de incidente y consulta de
+productos; los demás métodos y rutas devuelven 403. Un administrador puede
+asignarlo mediante la gestión de usuarios. Tres pruebas unitarias verifican la
+lista permitida, denegaciones y que la política `user` no cambie. La cuenta real
+con ese rol y su llamada a la API ejecutándose siguen pendientes.
+
+El servicio MCP quedó en el commit `107a772`; la investigación inicial y su
+guía de línea base están en `964acd8`. La configuración Keycloak, el ensayo en
+Playground y la migración del grafo no están cerrados; no desplegar mientras
+falten esas verificaciones.
+
+## Migración del agente de soporte a MCP — identidades de API y OAuth local
+
+Se amplió el límite de la API interna con el rol `mcp_incident_writer`, separado
+de `mcp_readonly`: solo permite `POST /api/incidents` y
+`PATCH /api/incidents/{id}/status`. El cliente MCP usa credenciales distintas
+para las herramientas de lectura y las de escritura. Las cuatro pruebas
+enfocadas de roles API pasan; las cuatro pruebas de contratos/cliente MCP
+seleccionadas también pasan.
+
+La usuaria eligió preparar Keycloak local con Docker. `docker-compose.mcp.yml`
+levanta Keycloak 26.8.2 ligado a `127.0.0.1:8081` y el realm local crea clientes
+separados para el agente de solo lectura, Playground y audience incorrecta. El
+issuer OIDC respondió 200 y se validaron tokens: el agente obtiene únicamente
+los scopes de lectura; el cliente Playground obtiene los cuatro scopes y el
+cliente negativo obtiene otra audience. Los secretos generados permanecen en el
+`.env.mcp.local` ignorado por Git.
+
+También se ejecutó el servidor MCP local en Streamable HTTP: el agente recibió
+200, una audience incorrecta y una petición sin Bearer recibieron 401 con
+`WWW-Authenticate`, y un intento de creación con token de lectura recibió 403.
+No se ejecutó ninguna escritura contra la API. La suite MCP completa pasó (6
+pruebas), la compilación Python pasó y las pruebas de roles API pasaron (4; 14
+subtests). El flujo se verificó con el cliente MCP en localhost: la lista del
+agente contiene solo `get_incident` y `get_inventory_stock`; token ausente,
+audience incorrecta, scope insuficiente y token caducado recibieron 401/403
+esperados. `mcpauth` tenía 60 segundos de tolerancia por defecto; se fijó a cero
+y se comprobó con un token local de dos segundos. El realm volvió a 300 segundos.
+Playground web queda pendiente porque necesita una URL HTTPS pública temporal.
+Las cuentas de servicio Nexova no se han creado ni probado. La migración del
+grafo no ha comenzado.
+
+La fase quedó committeada como `744b555`; el ajuste de tolerancia temporal y su
+verificación están registradas en b82d667. Se conservan sin
+tocar los archivos de usuario `langgraph-trace.json`, `services/api/.venv/` y
+`services/api/langgraph-evals.txt`.
+
+## Compatibilidad del adaptador LangChain MCP
+
+Se probo langchain-mcp-adapters==0.3.0 con mcp==1.30.0 en un entorno temporal, sin cambiar dependencias del repositorio. MultiServerMCPClient con Streamable HTTP descubrio get_incident y get_inventory_stock cuando el token client_credentials solicito incidents:read inventory:read. Si se omiten los scopes opcionales, la lista de tools queda vacia segun la politica del servidor. No se invocaron tools ni se modifico el grafo. Esta comprobacion no cierra la puerta de MCP Playground ni valida los nodos LangGraph. No se anadio la dependencia al proyecto. El servidor MCP local sigue disponible para desarrollo.
+
+## Migración del agente de soporte a MCP — fase 3, contrato de stock
+
+Se validó en el adaptador MCP la forma de las respuestas de inventario antes de
+exponerlas al cliente. `current_stock = 0` se conserva como producto encontrado;
+una lista vacía es `NOT_FOUND`; varias coincidencias devuelven `ambiguous` con
+ID, SKU y nombre, sin selección automática. Registros incompletos, stock
+negativo/no finito y más de diez coincidencias se rechazan como
+`INVALID_UPSTREAM_RESPONSE`. El límite de diez procede del endpoint de lookup
+de Inventory.
+
+Se añadieron pruebas de contrato para esos casos y documentación con ejemplos
+ficticios. La suite completa del servicio MCP pasó: **8 pruebas**. Sigue sin
+probarse con API real ni desde Playground. En fase 4 falta acordar límites de
+longitud para descripción, SKU y nombre y tamaño máximo del cuerpo MCP; el
+repositorio solo fija 120 caracteres para el título. También siguen pendientes
+las pruebas de transición mediante API aislada y los casos OAuth/auditoría no
+cubiertos por la suite local.
+
+## Migración del agente de soporte a MCP — fase 4, límites de entrada
+
+La usuaria aprobó límites del servicio MCP: título 120 caracteres, descripción
+4.000, SKU 128, nombre de producto 200 y cuerpo JSON-RPC HTTP 64 KiB. Los
+campos de texto se reflejan en los esquemas de entrada de las tools y se
+validan en modelos; `ScopeHTTPGate` responde 413 a un cuerpo mayor antes de
+delegarlo a MCP. Los campos desconocidos se rechazan. La API sigue validando la
+transición y su modelo PATCH solo admite `status`.
+
+La suite del servidor MCP pasó: **9 pruebas**, incluida la denegación del
+cuerpo excesivo antes del downstream. `py_compile` y `git diff --check` pasaron.
+Estos límites solo están aplicados en el servicio MCP; no se modificaron los
+contratos de creación de inventario ni la API Nexova. Playground y la prueba con
+identidades/cuentas API siguen pendientes.
+
+## Migración del agente de soporte a MCP — fase 2, matriz de permisos
+
+Se documentó la matriz de clientes locales en el README MCP: agente con
+`incidents:read` y `inventory:read`; Playground con los cuatro scopes; cliente
+negativo con audience incorrecta y scope de lectura, rechazado con 401 antes de
+la lista de tools. Se añadieron pruebas de regresión que verifican por separado
+el filtrado de `tools/list`, la autorización de `tools/call` y la denegación de
+escritura de inventario incluso con scopes privilegiados.
+
+La cobertura de matriz usa contextos de autorización simulados para el
+middleware; no sustituye la validación de tokens firmados con Keycloak ni la
+prueba de Playground, que siguen como puertas externas pendientes.
+
+## Migración del agente de soporte a MCP — fase 5, auditoría
+
+Se añadió una prueba de regresión de invocación permitida. Comprueba que el log
+incluye tool, cliente verificado, resultado y UUID de correlación, y que excluye
+token, subject y contenido sensible de la respuesta. Esta prueba inyecta una
+identidad autenticada para aislar la auditoría; no valida firma o issuer JWT.
+La suite completa pasó: **12 pruebas**.
+
+La comprobación local documentada ya cubre token ausente, audience incorrecta,
+scope insuficiente y token caducado. Las pruebas de emisor/firma inválidos y la
+evidencia sin secretos de Playground siguen pendientes.
+
+## Migración MCP — preparación de Keycloak público y cuentas de prueba
+
+La usuaria publicó temporalmente el puerto 8081. Se cambió el compose de
+Keycloak para aceptar `MCP_KEYCLOAK_PUBLIC_URL`, conservando localhost como
+valor predeterminado local, y se recreó el contenedor con el origen HTTPS
+compartido. El endpoint público de metadatos OIDC responde y anuncia el mismo
+issuer/token endpoint/JWKS HTTPS; el puerto MCP 8080 todavía no escucha.
+
+En ese momento aún faltaba el entorno aislado. El estado actual y la
+verificación de las cuentas temporales están registrados en la actualización
+de 2026-12-10 más abajo; las identidades de prueba no se crearon en el almacén
+compartido del backoffice.
+## Migración MCP — preparación de la puerta Playground (2026-12-10)
+
+Se levantó un API de prueba aislado en `127.0.0.1:8002`, con almacenamiento
+independiente para autenticación, incidencias e inventario. Se crearon y
+verificaron las identidades `mcp_readonly` y `mcp_incident_writer` dentro de
+ese entorno; el almacenamiento del backoffice no se usó. Keycloak anuncia el
+issuer HTTPS público temporal y el servicio MCP está escuchando en el puerto
+8080 con la URL pública configurada. La suite enfocada del servicio MCP pasó:
+12 pruebas.
+
+La puerta de MCP Playground sigue pendiente: la automatización de navegador
+disponible no inicializa en esta sesión (error al crear los recursos del
+kernel). No se declara validado el flujo de cuatro tools en Playground y no se
+migra LangGraph hasta completar esa puerta. Los cambios de preparación y
+documentación aún no están comprometidos; se hará el commit al cerrar esta
+fase, tras completar las validaciones acordadas. Los puertos 8080 y 8081
+permanecen públicos temporalmente para esta comprobación.
+## Intento adicional de conexión a Playground — 2026-12-10
+
+La ruta de inspección server-side de MCP Playground respondió HTTP 402 a la
+primera llamada sin token. El test se detuvo ahí, antes de emitir o transmitir
+un access token; no hubo llamadas a tools ni cambios de datos. No se guarda
+evidencia de validación porque el flujo de Playground no llegó a iniciarse.
+La respuesta 402 no demuestra que OAuth esté aprobado o rechazado.
+
+## Validación de flujo MCP local — 2026-12-10
+
+Con el SDK MCP Streamable HTTP, un token temporal de Keycloak y la API aislada
+se probaron `tools/list` y las cuatro tools. Pasaron lectura de ticket,
+creación, transición inválida sin cambio de estado, transiciones válidas y
+lectura final; stock por ID/SKU, cero, ambigüedad y no encontrado; y rechazo de
+`write_inventory` con `INVENTORY_READ_ONLY`, comprobando que stock siguió en 7.
+Se creó el ticket ficticio aislado ID 2. Playground continúa pendiente: la
+página y las rutas de inspección/health consultadas devolvieron HTTP 402,
+mientras que los metadatos de los túneles MCP y Keycloak respondieron 200. No
+se ejecutó ninguna tool a través de Playground ni se migró LangGraph.
+### MCP discovery schema tightening (2026-12-10)
+
+Incident category, origin, branch and status arguments now use the same Literal
+domains as the Pydantic contracts. FastMCP can therefore publish allowed values
+as JSON Schema enums instead of generic strings. The focused MCP suite passes
+(12 tests), and py_compile plus git diff --check pass. This is a local contract
+improvement only; MCP Playground discovery and end-to-end flows remain
+unverified, so LangGraph migration remains gated.
+
+
+## Migración MCP — comprobaciones preparatorias OAuth (2026-12-14)
+
+Keycloak público (puerto 8081) devolvió metadatos OIDC HTTP 200 con issuer, token endpoint y JWKS bajo la URL HTTPS reenviada. La Protected Resource Metadata pública del MCP (puerto 8080) devolvió HTTP 200 con el recurso `/mcp` y el mismo issuer; el POST público `tools/list` sin Bearer recibió HTTP 401 y el challenge anunció esa metadata. En el MCP, el token real del cliente agente listó únicamente `get_incident` y `get_inventory_stock`; una llamada directa a `create_incident` fue denegada con HTTP 403. Token con audiencia incorrecta y token con firma alterada fueron rechazados con HTTP 401. No hubo escrituras.
+
+La API de prueba aislada estaba disponible en `127.0.0.1:8002`; las dos cuentas temporales iniciaron sesión con los roles `mcp_readonly` y `mcp_incident_writer`, y la cuenta de lectura consultó los fixtures. La suite del servicio MCP pasó (12 pruebas). La expiración ya se había comprobado en la validación local anterior; esta repetición no la volvió a probar. Se probó un token emitido por Keycloak cuya firma verificó contra su JWKS real, configurando temporalmente otro issuer esperado en mcpauth. La petición fue HTTP 401 y el diagnóstico confirmó mismatch de issuer; no se guardó token ni clave. Algunas llamadas al túnel MCP fueron intermitentes; la metadata pública y el rechazo sin token sí respondieron. La puerta de MCP Playground y la migración de LangGraph siguen pendientes.
+
+### Fase 3 — MCP Playground (intento del 2026-12-14)
+
+Docker confirmó que Keycloak y la API MCP de pruebas aislada seguían activos después del cambio de Wi-Fi. La comprobación contra MCP Playground recibió HTTP 402 al intentar la inspección anónima inicial y se detuvo ahí: no pidió ni envió tokens, no listó ni llamó tools, y no alteró datos de prueba. El navegador integrado tampoco pudo inicializarse en esta sesión. La fase no está completada; el HTTP 402 sigue siendo un bloqueo externo y no se inicia la fase 4.
+
+## Fase 3 — reintento con Playground autoalojado y URL pública — 2026-12-14
+
+El sitio alojado de MCP Playground seguía fuera de servicio (HTTP 402), por lo que se utilizó una copia temporal del proyecto oficial en localhost. El flujo completo de las cuatro tools pasó contra MCP local y quedó registrado en `docs/aprendiendo/evidencia-playground-mcp.json`; esa evidencia apunta a `http://127.0.0.1:8080/mcp`, no a la URL pública.
+
+Con el hotspot activo, los metadatos OIDC de Keycloak respondieron HTTP 200 y el GET público al MCP sin token devolvió HTTP 401. Un cliente MCP TypeScript directo pudo completar una vez la inicialización y listar tools, recursos y prompts por la URL pública (dos tools, cero recursos y cero prompts). En otra petición, el túnel devolvió HTTP 504 durante la inicialización. La inspección del MCP público desde la API del Playground autoalojado terminó en HTTP 408 tras 95 segundos; el flujo se detuvo antes de listar o invocar tools. No se realizaron escrituras públicas ni se alteraron datos de prueba en este intento.
+
+Conclusión: el acceso GET a los túneles no demuestra que Streamable HTTP POST funcione de forma estable desde Playground. La validación formal con la URL pública sigue pendiente y no se inicia la migración LangGraph.
+
+## Comparación final de inspección local y pública — 2026-12-14
+
+Con el mismo cliente de inspección del Playground autoalojado y un token válido de solo lectura, ejecuté cinco inspecciones contra el MCP local y cinco contra la URL reenviada pública. En local, las cinco devolvieron HTTP 200 y listaron `get_incident` y `get_inventory_stock`, entre 7,57 y 12,72 segundos. Por la URL pública, dos de cinco devolvieron HTTP 200 (12,03 y 15,53 segundos); las otras tres fueron interrumpidas por el cliente de prueba al alcanzar su límite configurado de 40 segundos, sin respuesta HTTP observada.
+
+El resultado confirma que la ruta pública fue intermitente durante esta comparación y que algunas peticiones tardaron más de 40 segundos. No demuestra por sí solo que el límite propio de MCP Playground sea la causa: el límite de 40 segundos era del cliente de prueba y no se identificó qué componente retuvo las otras peticiones. Esta prueba solo inspeccionó/listó las tools de lectura; no ejecutó sus flujos públicos. Por tanto, el requisito de completar un flujo por tool en Playground con la URL pública sigue sin verificarse.
+
+## Migración del grafo de soporte a MCP — 2026-12-14
+
+Por autorización de la responsable, se continúa con la migración aunque MCP Playground no haya superado la puerta pública. Esto deja esa validación explícitamente pendiente; el sitio alojado devolvió HTTP 402 y las pruebas públicas previas solo inspeccionaron/listaron tools, sin completar flujos.
+
+Los nodos de tickets e inventario se migraron a `MultiServerMCPClient` por Streamable HTTP. El agente obtiene su propio token OAuth `client_credentials` para `nexova-support-agent`, limitado a `incidents:read inventory:read`; no reenvía al MCP el token de sesión del usuario Nexova. Solo carga tools de lectura. RAG permanece independiente y la caída de MCP se representa como un fallo recuperable de su fuente. Se actualizaron dependencias, Compose, pruebas enfocadas y documentación operativa. Pasaron 17 pruebas enfocadas de MCP, enrutamiento y endpoint; `docker compose config --quiet` y `git diff --check` también pasaron. No se hizo aún una llamada del agente al MCP en vivo: el secreto del cliente está configurado en `.env.mcp.local`, mientras que Compose obtiene `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` del `.env` del backend. La integración en vivo requerirá configurar esa variable localmente y reiniciar el backend. MCP Playground público sigue sin verificarse; esa puerta continúa pendiente y se omite por decisión explícita de la responsable.
+### Verificación en vivo del agente MCP — 2026-12-14
+
+La variable local `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` está disponible para Compose y el backend logró obtener el token y descubrir `get_incident` y `get_inventory_stock`. Las consultas reales de solo lectura se probaron contra los fixtures aislados: el ticket ficticio 1 y el producto con SKU `NXV-MCP-TEST-2` (stock cero). Con el timeout predeterminado de 3 s las invocaciones expiraron; con timeouts temporales de 15 s y 30 s se obtuvieron respuestas `found`, con mediciones totales aproximadas de 18 s y 20 s incluyendo discovery en procesos nuevos. No se invocaron tools de escritura. Se añadió caché de discovery por URL/token y se elevó el timeout predeterminado configurable de invocación a 30 s; el timeout de OAuth sigue siendo 3 s y discovery tiene 30 s. El backend se recreó con esa configuración y las consultas volvieron a responder `found`. Pasaron 18 pruebas enfocadas, `docker compose config --quiet` y `git diff --check`. MCP Playground mediante la URL pública de Codespaces sigue sin validar el flujo de las tools.
+### Último intento de MCP Playground público — 2026-12-14
+
+El comprobador `scripts/check_mcp_playground_gate.ps1` usó la URL pública reenviada de Codespaces. La inspección anónima de la API de MCP Playground devolvió HTTP 402 y el proceso se detuvo antes de pedir/transmitir tokens, listar o invocar tools. No hubo escrituras ni cambios en los datos aislados. La validación formal de los flujos públicos y del rechazo de escritura de inventario sigue pendiente. La respuesta prueba que el endpoint de Playground no permitió iniciar la inspección en este intento; no demuestra un fallo del servidor MCP.

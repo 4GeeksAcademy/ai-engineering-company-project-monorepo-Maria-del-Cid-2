@@ -9,7 +9,6 @@ from typing import Any, TypedDict, TypeVar
 
 from langgraph.graph import END, START, StateGraph
 from openai import OpenAIError
-from pydantic import SecretStr
 from qdrant_client.http.exceptions import ApiException
 
 from .documents import KnowledgeChunk
@@ -21,9 +20,6 @@ from .tool_contracts import AmbiguousProduct, InventoryResult, LookupFailure, Pr
 
 
 logger = logging.getLogger(__name__)
-_caller_token: ContextVar[SecretStr | None] = ContextVar("support_caller_token", default=None)
-
-
 _trace_events: ContextVar[list[dict[str, Any]] | None] = ContextVar(
     "knowledge_graph_trace_events", default=None
 )
@@ -149,7 +145,7 @@ def _document_answer(state: KnowledgeState) -> KnowledgeState:
 
 
 _ERROR_MESSAGES = {
-    "access_denied": "No tengo acceso para consultarlo con tu sesión.",
+    "access_denied": "No se pudo autorizar la consulta de este recurso.",
     "not_found": "No se ha encontrado el recurso solicitado.",
     "timeout": "El servicio no respondió a tiempo.",
     "unavailable": "El servicio no está disponible.",
@@ -172,12 +168,7 @@ async def _ticket_answer(state: KnowledgeState) -> KnowledgeState:
     if not isinstance(selector, TicketLookup):
         _event("source", source="ticket", phase="skipped", outcome="missing_identifier")
         return {"problem": "Indica el ID numérico del ticket que quieres consultar."}
-    token = _caller_token.get()
-    if token is None or not token.get_secret_value().strip():
-        _event("source", source="ticket", phase="skipped", outcome="access_denied")
-        result = LookupFailure(outcome="access_denied")
-    else:
-        result = await _observe_tool("ticket", lookup_ticket(selector, token=token))
+    result = await _observe_tool("ticket", lookup_ticket(selector))
     if isinstance(result, LookupFailure):
         return {"problem": f"Ticket {selector.incident_id}: {_ERROR_MESSAGES[result.outcome]}"}
     fields = ticket_fields(state["requests"][0].text)
@@ -200,12 +191,7 @@ async def _inventory_answer(state: KnowledgeState) -> KnowledgeState:
     if not isinstance(selector, (ProductById, ProductBySku, ProductByName)):
         _event("source", source="inventory", phase="skipped", outcome="missing_identifier")
         return {"problem": "Indica el ID, SKU o nombre del producto que quieres consultar."}
-    token = _caller_token.get()
-    if token is None or not token.get_secret_value().strip():
-        _event("source", source="inventory", phase="skipped", outcome="access_denied")
-        result = LookupFailure(outcome="access_denied")
-    else:
-        result = await _observe_tool("inventory", lookup_inventory(selector, token=token))
+    result = await _observe_tool("inventory", lookup_inventory(selector))
     if isinstance(result, LookupFailure):
         return {"problem": f"Inventario: {_ERROR_MESSAGES[result.outcome]}"}
     if isinstance(result, AmbiguousProduct):
@@ -249,14 +235,13 @@ def query(question: str, *, user_id: int | None = None) -> str:
 
 
 async def aquery(
-    question: str, *, user_id: int | None = None, bearer: SecretStr | None = None,
+    question: str, *, user_id: int | None = None,
 ) -> str:
     if not question.strip():
         raise ValueError("Question cannot be empty.")
 
     events: list[dict[str, Any]] = []
     token = _trace_events.set(events)
-    caller = _caller_token.set(bearer)
     answer = ""
     chunks: list[KnowledgeChunk] = []
     try:
@@ -274,7 +259,6 @@ async def aquery(
         _event("run", phase="failed", outcome="failed", error_type=type(exc).__name__)
         raise
     finally:
-        _caller_token.reset(caller)
         _trace_events.reset(token)
         if user_id is not None:
             await _save_trace(user_id, question, chunks, answer, events)

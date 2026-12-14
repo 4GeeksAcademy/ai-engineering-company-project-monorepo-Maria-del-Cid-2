@@ -9,6 +9,7 @@ out/
 .env
 .env.*
 !.env.example
+!.env.mcp.example
 
 # claves y certificados locales
 *.pem
