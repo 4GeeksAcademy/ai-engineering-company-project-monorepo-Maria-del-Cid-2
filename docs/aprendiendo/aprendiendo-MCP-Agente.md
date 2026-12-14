@@ -305,11 +305,55 @@ proceso local como desde el túnel, con issuer, token endpoint y JWKS bajo el
 mismo origen HTTPS. El puerto MCP 8080 aún no está escuchando y Playground no
 se ha probado.
 
-Las cuentas de servicio de Nexova siguen pendientes. `/api/users` crea una
-cuenta con rol `user`; cambiarla a `mcp_readonly` o
-`mcp_incident_writer` requiere un administrador mediante `PUT /api/users/{id}`.
-No se deben crear esas cuentas en el almacén local compartido. Primero hace
-falta un API de prueba aislado: la autenticación usa TinyDB y el inventario usa
-PostgreSQL. El siguiente paso es preparar las dos persistencias con datos
-ficticios, crear las cuentas allí y guardar sus credenciales en el fichero
-local ignorado por Git, sin copiarlas al chat.
+En esta fase se había identificado que las cuentas con roles MCP requieren
+asignación administrativa y que no debían crearse en el almacén compartido.
+El API y las cuentas temporales aisladas ya están preparados; el estado
+actualizado está registrado al final de esta guía.
+## Estado de la comprobación en MCP Playground — 2026-12-10
+
+El API de prueba ahora está aislado en Docker, ligado solo a localhost, y sus
+dos cuentas de servicio se han creado y comprobado con las rutas del API. El
+servidor MCP está levantado en el puerto 8080 y el issuer de Keycloak responde
+por el túnel HTTPS temporal. La suite local del servicio pasó 12 pruebas.
+
+Todavía no se ha completado MCP Playground: la herramienta de automatización
+del navegador de esta sesión falla al inicializar sus recursos. Las pruebas
+locales y la suite no sustituyen esa comprobación manual/remota. Por tanto, la
+migración de los nodos LangGraph sigue bloqueada por la puerta de Playground.
+## Intento adicional de conexión a Playground — 2026-12-10
+
+La ruta de inspección server-side de MCP Playground respondió HTTP 402 a una
+conexión sin token. El test se detuvo antes de pedir o transmitir un token. No
+hubo llamadas a tools ni cambios de datos; la respuesta 402 no demuestra que
+OAuth esté aprobado o rechazado.
+
+## Validación MCP local mientras Playground no responde — 2026-12-10
+
+El servidor MCP ya estaba escuchando en IPv4 en el puerto 8080. Con un access
+token temporal de Keycloak y el cliente Streamable HTTP del SDK MCP ejecuté el
+flujo completo contra la API aislada: `tools/list` mostró las cuatro tools
+autorizadas; `get_incident` consultó el fixture; `get_inventory_stock`
+respondió por ID y SKU, conservó stock cero, devolvió dos candidatos para un
+nombre ambiguo y reportó `NOT_FOUND` para un SKU inexistente. `create_incident`
+creó el ticket aislado 2; la transición directa de `open` a `resolved` fue
+rechazada y no cambió su estado; luego las transiciones a `in_progress` y
+`resolved` funcionaron y se verificó la lectura final. La invocación directa de
+`write_inventory` devolvió `INVENTORY_READ_ONLY` y una consulta posterior
+confirmó que el stock seguía en 7. El token no se guardó ni se imprimió.
+
+Esto comprueba el protocolo MCP local y las tools contra datos aislados; no se
+presenta como una prueba de Playground. Desde este equipo, la página
+`https://www.mcpplayground.tech/connect`, la API pública `/api/v1/health` y la
+ruta `/api/mcp/inspect` devolvieron HTTP 402. Los dos túneles públicos de MCP y
+Keycloak sí respondieron HTTP 200 a sus metadatos. No se hicieron llamadas de
+tools desde Playground, por lo que la puerta externa sigue pendiente y no se
+migra LangGraph.
+
+
+## Comprobaciones previas a Playground — 2026-12-14
+
+Comprobé el entorno de nuevo antes de iniciar la validación en Playground. Keycloak publica HTTP 200 en el túnel 8081 y anuncia como issuer, endpoint de tokens y JWKS el origen HTTPS del túnel. La Protected Resource Metadata del MCP respondió HTTP 200 en el túnel 8080 y anunció el recurso `/mcp` y ese mismo issuer. Una petición pública `tools/list` sin token recibió HTTP 401 con `WWW-Authenticate` y la URL de metadata correcta.
+
+En el servicio MCP, un token real del cliente agente mostró únicamente `get_incident` y `get_inventory_stock`; intentar llamar a `create_incident` con ese token recibió HTTP 403. Un token de audiencia incorrecta y otro con la firma alterada recibieron HTTP 401. Estas comprobaciones no crearon ni modificaron tickets. La cuenta de lectura y la cuenta de escritura de la API aislada pudieron iniciar sesión con sus roles esperados; la cuenta de lectura consultó el fixture de incidente y producto. La API aislada respondió HTTP 200 en `127.0.0.1:8002`.
+
+La suite enfocada del servicio MCP pasó: 12 pruebas. La expiración ya se había verificado en la validación local anterior; en esta repetición no se volvió a probar. También se probó un token emitido por Keycloak con firma verificable mediante su JWKS real contra un validador temporal configurado con issuer esperado distinto. `mcpauth` lo rechazó con HTTP 401 y el diagnóstico indicó que el issuer no coincidía. El token y la clave no se guardaron. El túnel MCP respondió de forma intermitente durante algunas peticiones; los metadatos públicos y la respuesta pública sin token sí se comprobaron. Estas pruebas preparatorias no equivalen al flujo de cuatro tools en MCP Playground, que sigue pendiente; tampoco se ha migrado LangGraph.
