@@ -46,6 +46,8 @@ class _FakeClient:
 
 class SupportMCPToolTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
+        live_tools._cached_tools_key = None
+        live_tools._cached_tools = {}
         self.environment = patch.dict(os.environ, {
             "SUPPORT_MCP_URL": "http://localhost:8080/mcp",
             "SUPPORT_MCP_TIMEOUT_SECONDS": "3",
@@ -54,12 +56,16 @@ class SupportMCPToolTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.environment.stop)
 
     async def call_with_tool(self, tool: _FakeTool, call):
+        live_tools._cached_tools_key = None
+        live_tools._cached_tools = {}
         with (
             patch("app.knowledge_base.live_tools._get_agent_token", return_value="temporary-token"),
             patch("app.knowledge_base.live_tools._new_mcp_client", return_value=_FakeClient([tool])) as factory,
         ):
             result = await call
-        factory.assert_called_once_with("http://localhost:8080/mcp", "temporary-token")
+        factory.assert_called_once_with(
+            "http://localhost:8080/mcp", "temporary-token", timeout=30.0
+        )
         return result, tool
 
     async def test_ticket_uses_mcp_and_adapts_manager_contract(self):
@@ -82,6 +88,31 @@ class SupportMCPToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.incident_id, 42)
         self.assertEqual(result.status, "in_progress")
         self.assertEqual(tool.arguments, {"incident_id": 42})
+
+    async def test_discovery_is_cached_for_the_same_agent_token(self):
+        tool = _FakeTool("get_incident", {
+            "id": 42,
+            "title": "Fictional ticket",
+            "description": "Synthetic incident",
+            "category": "data_quality",
+            "origin": "branch",
+            "branch": "central",
+            "status": "in_progress",
+            "created_at": "2026-01-03T08:15:00Z",
+            "updated_at": "2026-02-04T20:45:00Z",
+        })
+        first, _ = await self.call_with_tool(
+            tool, live_tools.lookup_ticket(TicketLookup(incident_id=42))
+        )
+        with (
+            patch("app.knowledge_base.live_tools._get_agent_token", return_value="temporary-token"),
+            patch("app.knowledge_base.live_tools._new_mcp_client") as factory,
+        ):
+            second = await live_tools.lookup_ticket(TicketLookup(incident_id=42))
+
+        self.assertEqual(first.outcome, "found")
+        self.assertEqual(second.outcome, "found")
+        factory.assert_not_called()
 
     async def test_inventory_keeps_zero_stock_and_maps_ambiguous_candidates(self):
         zero_tool = _FakeTool("get_inventory_stock", {

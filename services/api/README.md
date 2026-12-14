@@ -89,8 +89,10 @@ ticket o inventario y conserva los resultados RAG y de otras fuentes.
   por nombre). La búsqueda compara el texto completo sin distinguir mayúsculas
   y recorta espacios exteriores. Devuelve hasta diez coincidencias, sin usar la
   caché del listado; calcula el stock con los movimientos actuales.
-- Cada invocación del cliente MCP tiene un plazo total configurable de 3 segundos
-  por defecto (incluye discovery y llamada de tool).
+- La discovery de tools se hace una vez por token y se cachea, con un plazo
+  configurable de 30 segundos por defecto (`SUPPORT_MCP_DISCOVERY_TIMEOUT_SECONDS`).
+  Cada invocación de tool tiene su propio plazo configurable de 30 segundos por
+  defecto (`SUPPORT_MCP_TIMEOUT_SECONDS`).
   Los adaptadores distinguen ausencia, falta de acceso, timeout, servicio no
   disponible y respuesta inválida. Una coincidencia ambigua no se elige
   automáticamente y cero unidades no significa producto inexistente.

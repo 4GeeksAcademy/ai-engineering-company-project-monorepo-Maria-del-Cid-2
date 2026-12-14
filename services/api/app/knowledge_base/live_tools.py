@@ -33,12 +33,16 @@ logger = logging.getLogger(__name__)
 MCP_SERVER_NAME = "nexova_support"
 MCP_READ_SCOPES = "incidents:read inventory:read"
 TOKEN_REQUEST_TIMEOUT_SECONDS = 3.0
-DEFAULT_MCP_TIMEOUT_SECONDS = 3.0
+DEFAULT_MCP_TIMEOUT_SECONDS = 30.0
+DEFAULT_MCP_DISCOVERY_TIMEOUT_SECONDS = 30.0
 _TOKEN_REFRESH_MARGIN_SECONDS = 30.0
 
 _cached_access_token: str | None = None
 _token_expires_at = 0.0
 _token_lock = asyncio.Lock()
+_cached_tools_key: tuple[str, str] | None = None
+_cached_tools: dict[str, Any] = {}
+_tool_discovery_lock = asyncio.Lock()
 _inventory_result_adapter = TypeAdapter(InventoryResult)
 
 
@@ -69,6 +73,17 @@ def _timeout_seconds() -> float:
     except (TypeError, ValueError):
         return DEFAULT_MCP_TIMEOUT_SECONDS
     return value if 0 < value <= 30 else DEFAULT_MCP_TIMEOUT_SECONDS
+
+
+def _discovery_timeout_seconds() -> float:
+    try:
+        value = float(os.environ.get(
+            "SUPPORT_MCP_DISCOVERY_TIMEOUT_SECONDS",
+            DEFAULT_MCP_DISCOVERY_TIMEOUT_SECONDS,
+        ))
+    except (TypeError, ValueError):
+        return DEFAULT_MCP_DISCOVERY_TIMEOUT_SECONDS
+    return value if 0 < value <= 60 else DEFAULT_MCP_DISCOVERY_TIMEOUT_SECONDS
 
 
 async def _get_agent_token() -> str:
@@ -127,7 +142,7 @@ async def _get_agent_token() -> str:
         return access_token
 
 
-def _new_mcp_client(server_url: str, access_token: str):
+def _new_mcp_client(server_url: str, access_token: str, *, timeout: float | None = None):
     # Imported lazily so RAG-only deployments do not need a live MCP connection
     # merely to import or run the knowledge graph.
     from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -138,11 +153,37 @@ def _new_mcp_client(server_url: str, access_token: str):
                 "transport": "streamable_http",
                 "url": server_url,
                 "headers": {"Authorization": f"Bearer {access_token}"},
-                "timeout": _timeout_seconds(),
+                "timeout": timeout if timeout is not None else _timeout_seconds(),
             }
         },
         handle_tool_errors=False,
     )
+
+
+async def _get_mcp_tool(name: str, server_url: str, access_token: str):
+    global _cached_tools_key, _cached_tools
+
+    key = (server_url, access_token)
+    if _cached_tools_key == key:
+        return _cached_tools.get(name)
+
+    async with _tool_discovery_lock:
+        if _cached_tools_key != key:
+            try:
+                async with asyncio.timeout(_discovery_timeout_seconds()):
+                    client = _new_mcp_client(
+                        server_url,
+                        access_token,
+                        timeout=_discovery_timeout_seconds(),
+                    )
+                    tools = await client.get_tools(server_name=MCP_SERVER_NAME)
+            except _MCPCallError:
+                raise
+            except Exception as exc:
+                raise _MCPCallError(_error_outcome(exc)) from exc
+            _cached_tools_key = key
+            _cached_tools = {tool.name: tool for tool in tools}
+        return _cached_tools.get(name)
 
 
 def _error_outcome(error: BaseException) -> str:
@@ -197,13 +238,11 @@ async def _invoke_read_tool(name: str, arguments: dict[str, object]) -> object:
         raise _MCPCallError("unavailable")
     access_token = await _get_agent_token()
 
+    tool = await _get_mcp_tool(name, server_url, access_token)
+    if tool is None:
+        raise _MCPCallError("invalid_response")
     try:
         async with asyncio.timeout(_timeout_seconds()):
-            client = _new_mcp_client(server_url, access_token)
-            tools = await client.get_tools(server_name=MCP_SERVER_NAME)
-            tool = next((item for item in tools if item.name == name), None)
-            if tool is None:
-                raise _MCPCallError("invalid_response")
             result = await tool.ainvoke(arguments)
             if getattr(result, "status", None) == "error":
                 raise _MCPCallError(_error_outcome(RuntimeError(str(getattr(result, "content", "")))))
