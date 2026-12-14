@@ -99,6 +99,11 @@ services:
       INCIDENT_ANALYSIS_UPLOAD_DIR: /var/lib/nexova/incident-analysis
       INCIDENT_ANALYSIS_MAX_UPLOAD_BYTES: "10485760"
       INCIDENT_ANALYSIS_UPLOAD_RETENTION_SECONDS: "86400"
+      SUPPORT_MCP_URL: "${SUPPORT_MCP_URL:-http://host.docker.internal:8080/mcp}"
+      SUPPORT_MCP_TOKEN_URL: "${SUPPORT_MCP_TOKEN_URL:-http://host.docker.internal:8081/realms/nexova-mcp/protocol/openid-connect/token}"
+      SUPPORT_MCP_CLIENT_ID: "${SUPPORT_MCP_CLIENT_ID:-nexova-support-agent}"
+      SUPPORT_MCP_CLIENT_SECRET: "${MCP_KEYCLOAK_AGENT_CLIENT_SECRET:-}"
+      SUPPORT_MCP_TIMEOUT_SECONDS: "${SUPPORT_MCP_TIMEOUT_SECONDS:-3}"
     ports:
       - "${BACKEND_PORT}:8000"
     volumes:
@@ -308,9 +313,3 @@ volumes:
 networks:
   nexova:
     name: "${DOCKER_NETWORK_NAME}"
-
-
-  
-
-
-   

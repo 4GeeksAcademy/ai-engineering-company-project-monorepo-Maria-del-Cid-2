@@ -361,3 +361,27 @@ La suite enfocada del servicio MCP pasó: 12 pruebas. La expiración ya se habí
 ## Intento de fase 3 en MCP Playground — 2026-12-14
 
 Tras cambiar de Wi-Fi, Docker confirmó que Keycloak y la API aislada seguían activos. La comprobación preparada contra el endpoint de MCP Playground volvió a recibir HTTP 402 en la inspección anónima inicial. El flujo se detuvo antes de pedir o enviar tokens; no se listaron ni invocaron tools y no se crearon ni modificaron datos. La puerta de Playground continúa sin superar, por lo que no se inicia la fase siguiente. El navegador integrado no pudo inicializarse en esta sesión, y no hay evidencia de que cambiar de Wi-Fi haya resuelto el HTTP 402.
+
+## Reintento con Playground autoalojado y URL pública — 2026-12-14
+
+Como la instancia alojada de MCP Playground seguía respondiendo HTTP 402, se usó una copia temporal del proyecto oficial en localhost. El flujo completo de las cuatro tools pasó contra `http://127.0.0.1:8080/mcp`; la evidencia está en `docs/aprendiendo/evidencia-playground-mcp.json`. Esa ejecución valida el protocolo mediante Playground, pero no la URL reenviada pública.
+
+Desde el hotspot, Keycloak respondió HTTP 200 a OIDC discovery y el MCP público devolvió HTTP 401 al GET sin token. Un cliente MCP TypeScript directo completó una vez la inicialización y listó las dos tools de lectura, cero recursos y cero prompts. Otra inicialización pública terminó con HTTP 504. Al apuntar el Playground autoalojado al MCP público, su inspección terminó con HTTP 408 después de 95 segundos; no llegó a tools/list ni a tools/call y no hubo escrituras. El timeout de conexión y el de protocolo se ampliaron solo en la copia temporal para diagnosticar; no se cambió el servidor Nexova.
+
+La respuesta HTTP 200/401 en GET no basta para validar Streamable HTTP: el flujo también necesita POST JSON-RPC estable. La validación pública de Playground sigue pendiente; no se migra LangGraph hasta completarla.
+
+## Comparación final de inspección local y pública — 2026-12-14
+
+Con el mismo cliente de inspección del Playground autoalojado y un token válido de solo lectura, ejecuté cinco inspecciones contra el MCP local y cinco contra la URL reenviada pública. En local, las cinco devolvieron HTTP 200 y listaron `get_incident` y `get_inventory_stock`, entre 7,57 y 12,72 segundos. Por la URL pública, dos de cinco devolvieron HTTP 200 (12,03 y 15,53 segundos); las otras tres fueron interrumpidas por el cliente de prueba al alcanzar su límite configurado de 40 segundos, sin respuesta HTTP observada.
+
+El resultado confirma que la ruta pública fue intermitente durante esta comparación y que algunas peticiones tardaron más de 40 segundos. No demuestra por sí solo que el límite propio de MCP Playground sea la causa: el límite de 40 segundos era del cliente de prueba y no se identificó qué componente retuvo las otras peticiones. Esta prueba solo inspeccionó/listó las tools de lectura; no ejecutó sus flujos públicos. Por tanto, el requisito de completar un flujo por tool en Playground con la URL pública sigue sin verificarse.
+
+## Migración del grafo de LangGraph — 2026-12-14
+
+Por decisión de la responsable del proyecto, la implementación del grafo continúa aunque la puerta formal de MCP Playground no se haya superado. Esta decisión permite avanzar, pero no convierte en verificada la prueba pública: el cliente web alojado respondió HTTP 402 y la comparación pública anterior solo inspeccionó tools, sin ejecutar sus flujos.
+
+El grafo obtiene un token OAuth de cliente para `nexova-support-agent` y pide solo `incidents:read inventory:read`. Descubre e invoca `get_incident` y `get_inventory_stock` con `MultiServerMCPClient` por Streamable HTTP. No envía el JWT de sesión de Nexova al MCP, no carga las tools de escritura y mantiene RAG independiente: si MCP falla, las partes RAG u otras fuentes conservan su respuesta. En Docker Desktop local se usan URLs `host.docker.internal`; los entornos compartidos deben configurar endpoints privados con HTTPS.
+
+La capa de adaptación valida las respuestas con los contratos existentes y conserva estados de error, resultados ambiguos y stock cero. Las pruebas enfocadas simulan el cliente MCP; no sustituyen la validación integrada contra el servicio en ejecución ni el flujo requerido por MCP Playground. La verificación y el estado final de la migración se registrarán en Memory Bank cuando terminen las comprobaciones.
+
+Validación de la fase de migración (2026-12-14): pasaron 17 pruebas enfocadas de MCP, enrutamiento y endpoint; `docker compose config --quiet` y `git diff --check` también pasaron. No se ha ejecutado todavía una llamada del agente al MCP en vivo. El secreto de `nexova-support-agent` está en `.env.mcp.local`, pero Compose backend lee `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` desde el `.env` local; no se inyecta todo `.env.mcp.local` para no compartir otros secretos con el backend. Para la validación local, configura solo esa variable en el `.env` del backend y reinícialo. La validación pública de MCP Playground sigue pendiente y no se considera aprobada.

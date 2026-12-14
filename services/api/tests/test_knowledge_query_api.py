@@ -5,8 +5,6 @@ from unittest.mock import patch
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
 
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
-
 from app.auth.dependencies import get_current_user, get_repository
 from app.main import app
 
@@ -37,9 +35,7 @@ class KnowledgeQueryApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"answer": "La tarifa estándar es del 22%."})
-        query_mock.assert_awaited_once_with(
-            "¿Cuál es la tarifa estándar?", user_id=42, bearer=SecretStr("unit-test")
-        )
+        query_mock.assert_awaited_once_with("¿Cuál es la tarifa estándar?", user_id=42)
 
     @patch("app.knowledge_base.router.aquery", side_effect=RuntimeError("secret traceback detail"))
     def test_query_endpoint_hides_internal_failure_details(self, query_mock) -> None:

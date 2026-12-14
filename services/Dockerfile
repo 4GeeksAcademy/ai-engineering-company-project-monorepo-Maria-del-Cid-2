@@ -18,7 +18,9 @@ RUN uv pip install --system \
     "flower>=2.2.0" \
     "qdrant-client>=1.20.0" \
     "openai>=3.65.0" \
-    "langgraph>=1.2.25"
+    "langgraph>=1.2.25" \
+    "langchain-mcp-adapters==0.3.0" \
+    "mcp==1.30.0"
 
 COPY services/api /app/services/api
 

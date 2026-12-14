@@ -1417,3 +1417,23 @@ La API de prueba aislada estaba disponible en `127.0.0.1:8002`; las dos cuentas 
 ### Fase 3 — MCP Playground (intento del 2026-12-14)
 
 Docker confirmó que Keycloak y la API MCP de pruebas aislada seguían activos después del cambio de Wi-Fi. La comprobación contra MCP Playground recibió HTTP 402 al intentar la inspección anónima inicial y se detuvo ahí: no pidió ni envió tokens, no listó ni llamó tools, y no alteró datos de prueba. El navegador integrado tampoco pudo inicializarse en esta sesión. La fase no está completada; el HTTP 402 sigue siendo un bloqueo externo y no se inicia la fase 4.
+
+## Fase 3 — reintento con Playground autoalojado y URL pública — 2026-12-14
+
+El sitio alojado de MCP Playground seguía fuera de servicio (HTTP 402), por lo que se utilizó una copia temporal del proyecto oficial en localhost. El flujo completo de las cuatro tools pasó contra MCP local y quedó registrado en `docs/aprendiendo/evidencia-playground-mcp.json`; esa evidencia apunta a `http://127.0.0.1:8080/mcp`, no a la URL pública.
+
+Con el hotspot activo, los metadatos OIDC de Keycloak respondieron HTTP 200 y el GET público al MCP sin token devolvió HTTP 401. Un cliente MCP TypeScript directo pudo completar una vez la inicialización y listar tools, recursos y prompts por la URL pública (dos tools, cero recursos y cero prompts). En otra petición, el túnel devolvió HTTP 504 durante la inicialización. La inspección del MCP público desde la API del Playground autoalojado terminó en HTTP 408 tras 95 segundos; el flujo se detuvo antes de listar o invocar tools. No se realizaron escrituras públicas ni se alteraron datos de prueba en este intento.
+
+Conclusión: el acceso GET a los túneles no demuestra que Streamable HTTP POST funcione de forma estable desde Playground. La validación formal con la URL pública sigue pendiente y no se inicia la migración LangGraph.
+
+## Comparación final de inspección local y pública — 2026-12-14
+
+Con el mismo cliente de inspección del Playground autoalojado y un token válido de solo lectura, ejecuté cinco inspecciones contra el MCP local y cinco contra la URL reenviada pública. En local, las cinco devolvieron HTTP 200 y listaron `get_incident` y `get_inventory_stock`, entre 7,57 y 12,72 segundos. Por la URL pública, dos de cinco devolvieron HTTP 200 (12,03 y 15,53 segundos); las otras tres fueron interrumpidas por el cliente de prueba al alcanzar su límite configurado de 40 segundos, sin respuesta HTTP observada.
+
+El resultado confirma que la ruta pública fue intermitente durante esta comparación y que algunas peticiones tardaron más de 40 segundos. No demuestra por sí solo que el límite propio de MCP Playground sea la causa: el límite de 40 segundos era del cliente de prueba y no se identificó qué componente retuvo las otras peticiones. Esta prueba solo inspeccionó/listó las tools de lectura; no ejecutó sus flujos públicos. Por tanto, el requisito de completar un flujo por tool en Playground con la URL pública sigue sin verificarse.
+
+## Migración del grafo de soporte a MCP — 2026-12-14
+
+Por autorización de la responsable, se continúa con la migración aunque MCP Playground no haya superado la puerta pública. Esto deja esa validación explícitamente pendiente; el sitio alojado devolvió HTTP 402 y las pruebas públicas previas solo inspeccionaron/listaron tools, sin completar flujos.
+
+Los nodos de tickets e inventario se migraron a `MultiServerMCPClient` por Streamable HTTP. El agente obtiene su propio token OAuth `client_credentials` para `nexova-support-agent`, limitado a `incidents:read inventory:read`; no reenvía al MCP el token de sesión del usuario Nexova. Solo carga tools de lectura. RAG permanece independiente y la caída de MCP se representa como un fallo recuperable de su fuente. Se actualizaron dependencias, Compose, pruebas enfocadas y documentación operativa. Pasaron 17 pruebas enfocadas de MCP, enrutamiento y endpoint; `docker compose config --quiet` y `git diff --check` también pasaron. No se hizo aún una llamada del agente al MCP en vivo: el secreto del cliente está configurado en `.env.mcp.local`, mientras que Compose obtiene `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` del `.env` del backend. La integración en vivo requerirá configurar esa variable localmente y reiniciar el backend. MCP Playground público sigue sin verificarse; esa puerta continúa pendiente y se omite por decisión explícita de la responsable.
