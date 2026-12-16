@@ -28,6 +28,7 @@ class MemoryProposal(BaseModel):
     reason: str = Field(min_length=1, max_length=240)
     customer_name: str | None = Field(default=None, max_length=160)
     proposal_id: UUID | None = None
+    replaces_memory_id: UUID | None = None
 
     @model_validator(mode="after")
     def client_preference_has_customer(self) -> "MemoryProposal":

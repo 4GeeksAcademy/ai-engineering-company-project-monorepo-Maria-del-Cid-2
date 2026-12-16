@@ -1470,3 +1470,15 @@ La variable local `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` está disponible para Compo
 ### Último intento de MCP Playground público — 2026-12-14
 
 El comprobador `scripts/check_mcp_playground_gate.ps1` usó la URL pública reenviada de Codespaces. La inspección anónima de la API de MCP Playground devolvió HTTP 402 y el proceso se detuvo antes de pedir/transmitir tokens, listar o invocar tools. No hubo escrituras ni cambios en los datos aislados. La validación formal de los flujos públicos y del rechazo de escritura de inventario sigue pendiente. La respuesta prueba que el endpoint de Playground no permitió iniciar la inspección en este intento; no demuestra un fallo del servidor MCP.
+
+## Memoria y autoevaluación del agente de soporte — fase 6
+
+La memoria activa de soporte se guarda en `public.agent_memory_items`, una tabla PostgreSQL separada de las colecciones Qdrant de conocimiento. El mismo agente consulta hasta cinco recuerdos pertinentes junto al contexto RAG. Solo consolida una propuesta tras la aprobación inicial y la confirmación de otra persona autenticada. Las ediciones pueden sustituir un recuerdo y se deduplican por contenido normalizado.
+
+La memoria activa tiene un límite de 200 entradas, con expulsión de las menos usadas; las correcciones de procedimiento caducan en 180 días y las preferencias/patrones en 90 días. La auditoría de propuestas y decisiones permanece conservada. Se añadió al frontend la indicación cuando una propuesta actualiza una memoria existente y se documentaron la separación, las reglas de consolidación y la defensa ante instrucciones maliciosas dentro del texto recuperado. No se ejecutaron pruebas en esta fase.
+
+## Herramientas de escritura del agente MCP
+
+El agente solicita `incidents:read`, `incidents:create`, `incidents:status` e `inventory:read`. Puede consultar y crear tickets y cambiar su estado; la API Incident Manager valida las transiciones. El token no incluye permisos de escritura para inventario. La configuracion del realm de desarrollo habilita los scopes de ticket para `nexova-support-agent`, y el grafo enruta las ordenes explicitas a las tools MCP existentes. Para crear un ticket, el chat pide titulo, descripcion, categoria, origen y sede si falta alguno. Las consultas de estado siguen usando `get_incident`.
+
+No se han ejecutado pruebas ni se ha actualizado un realm Keycloak en ejecucion. El entorno desplegado debe aplicar los scopes opcionales al cliente y reiniciar el backend para emitir un token nuevo; el servicio MCP debe conservar configurada su cuenta interna `mcp_incident_writer`.

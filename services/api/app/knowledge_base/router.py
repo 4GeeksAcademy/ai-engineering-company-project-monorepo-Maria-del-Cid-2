@@ -139,6 +139,7 @@ async def decide_memory_proposal(
                 content=(payload.edited_content or "").strip(),
                 reason=pending["reason"],
                 customer_name=pending["customer_name"],
+                replaces_memory_id=pending["replaces_memory_id"],
             )
             if not _proposal_is_allowed(pending["origin_message"], edited):
                 raise HTTPException(

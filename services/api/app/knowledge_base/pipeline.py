@@ -14,10 +14,22 @@ from qdrant_client.http.exceptions import ApiException
 from .documents import KnowledgeChunk
 from .generation import generate_answer
 from .retrieval import retrieve
-from .live_tools import lookup_inventory, lookup_ticket
+from .memory_repository import MemoryStorageUnavailable, agent_memory_store
+from .live_tools import create_ticket, lookup_inventory, lookup_ticket, update_ticket_status
 from .routing import RequestPart, plan_sources, ticket_fields
 from .schemas import KnowledgeQueryResponse, MemoryProposal
-from .tool_contracts import AmbiguousProduct, InventoryResult, LookupFailure, ProductById, ProductByName, ProductBySku, TicketLookup, TicketResult
+from .tool_contracts import (
+    AmbiguousProduct,
+    InventoryResult,
+    LookupFailure,
+    ProductById,
+    ProductByName,
+    ProductBySku,
+    TicketCreate,
+    TicketLookup,
+    TicketResult,
+    TicketStatusChange,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -69,6 +81,8 @@ class KnowledgeState(TypedDict, total=False):
     context_chunks: list[KnowledgeChunk]
     answer: str
     memory_proposal: MemoryProposal
+    approved_memories: list[dict[str, Any]]
+    memory_user_id: int
     requests: list[RequestPart]
     parts: list[str]
     problem: str
@@ -86,13 +100,37 @@ def retrieve_context(state: KnowledgeState) -> KnowledgeState:
     return {"context_chunks": chunks}
 
 
+async def retrieve_approved_memories(state: KnowledgeState) -> KnowledgeState:
+    """Read approved memories explicitly for this authenticated support turn."""
+    user_id = state.get("memory_user_id")
+    if user_id is None:
+        return {"approved_memories": []}
+    _record_node_event("retrieve_approved_memories", "started", user_id=user_id)
+    try:
+        memories = await asyncio.to_thread(
+            agent_memory_store.read_relevant, state["question"]
+        )
+    except MemoryStorageUnavailable as exc:
+        logger.warning("Approved memory was unavailable; continuing without it")
+        _record_node_event(
+            "retrieve_approved_memories", "failed", error_type=type(exc).__name__
+        )
+        return {"approved_memories": []}
+    _record_node_event(
+        "retrieve_approved_memories", "completed", result_count=len(memories)
+    )
+    return {"approved_memories": memories}
+
+
 def generate_response(state: KnowledgeState) -> KnowledgeState:
     """Generate an answer from the question and retrieved chunks."""
     _event("transition", source="retrieve_context", target="generate_response")
     _record_node_event("generate_response", "started")
     try:
         generated = generate_answer(
-            state["question"], state.get("context_chunks", [])
+            state["question"],
+            state.get("context_chunks", []),
+            state.get("approved_memories", []),
         )
     except Exception as exc:
         _record_node_event("generate_response", "failed", error_type=type(exc).__name__)
@@ -122,7 +160,7 @@ _rag_graph = _build_rag_graph()
 
 
 def _route(state: KnowledgeState) -> KnowledgeState:
-    _event("transition", source=START, target="route")
+    _event("transition", source="retrieve_approved_memories", target="route")
     return {"requests": plan_sources(state["question"]), "parts": [], "problem": ""}
 
 
@@ -141,7 +179,10 @@ def _success(state: KnowledgeState, answer: str) -> KnowledgeState:
 def _document_answer(state: KnowledgeState) -> KnowledgeState:
     try:
         with _attempt("rag"):
-            result = _rag_graph.invoke({"question": state["requests"][0].text})
+            result = _rag_graph.invoke({
+                "question": state["requests"][0].text,
+                "approved_memories": state.get("approved_memories", []),
+            })
     except (OpenAIError, ApiException, RuntimeError, ValueError, OSError):
         if not state["parts"] and len(state["requests"]) == 1:
             raise
@@ -164,6 +205,10 @@ _ERROR_MESSAGES = {
     "unavailable": "El servicio no está disponible.",
     "invalid_response": "El servicio no devolvió datos que pueda verificar.",
 }
+_ERROR_MESSAGES.update({
+    "invalid_arguments": "Faltan datos validos para realizar la operacion.",
+    "invalid_transition": "El Incident Manager no permite esa transicion de estado.",
+})
 _STATUS_NAMES = {
     "open": "abierto", "in_progress": "en curso", "resolved": "resuelto", "discarded": "descartado"
 }
@@ -199,6 +244,47 @@ async def _ticket_answer(state: KnowledgeState) -> KnowledgeState:
     return _success(state, "\n".join([f"Ticket {result.incident_id}", *(values[key] for key in fields)]))
 
 
+async def _ticket_create_answer(state: KnowledgeState) -> KnowledgeState:
+    request = state["requests"][0].selector
+    if not isinstance(request, TicketCreate):
+        return _success(
+            state,
+            "Para crear el ticket necesito todos estos campos: titulo, descripcion, "
+            "categoria, origen y sede. Categorias: technical_failure, process_error, "
+            "client_complaint, candidate_issue, staff_issue, sla_breach, data_quality u other. "
+            "Origen: customer, branch o internal. Sede: central, valencia_operations, "
+            "miami_office o remote.",
+        )
+    result = await _observe_tool("ticket_create", create_ticket(request))
+    if isinstance(result, LookupFailure):
+        return _success(state, f"No he podido crear el ticket: {_ERROR_MESSAGES[result.outcome]}")
+    return _success(
+        state,
+        f"Ticket creado con ID {result.incident_id}. Estado: {_STATUS_NAMES[result.status]}.",
+    )
+
+
+async def _ticket_update_answer(state: KnowledgeState) -> KnowledgeState:
+    request = state["requests"][0].selector
+    if not isinstance(request, TicketStatusChange):
+        return _success(
+            state,
+            "Indica el ID numerico del ticket y el estado de destino: open, in_progress, "
+            "resolved o discarded.",
+        )
+    result = await _observe_tool("ticket_status_update", update_ticket_status(request))
+    if isinstance(result, LookupFailure):
+        return _success(
+            state,
+            f"No he podido actualizar el ticket {request.incident_id}: "
+            f"{_ERROR_MESSAGES[result.outcome]}",
+        )
+    return _success(
+        state,
+        f"Ticket {result.incident_id} actualizado. Nuevo estado: {_STATUS_NAMES[result.status]}.",
+    )
+
+
 async def _inventory_answer(state: KnowledgeState) -> KnowledgeState:
     selector = state["requests"][0].selector
     if not isinstance(selector, (ProductById, ProductBySku, ProductByName)):
@@ -226,15 +312,23 @@ def _compose(state: KnowledgeState) -> KnowledgeState:
 
 def _build_graph():
     builder = StateGraph(KnowledgeState)
+    builder.add_node("retrieve_approved_memories", retrieve_approved_memories)
     builder.add_node("route", _route)
     builder.add_node("rag", _document_answer)
     builder.add_node("ticket", _ticket_answer)
+    builder.add_node("create_ticket", _ticket_create_answer)
+    builder.add_node("update_ticket", _ticket_update_answer)
     builder.add_node("inventory", _inventory_answer)
     builder.add_node("recover", _recover)
     builder.add_node("compose", _compose)
-    routes = {name: name for name in ("rag", "ticket", "inventory", "compose", "recover")}
-    builder.add_edge(START, "route")
-    for source in ("route", "rag", "ticket", "inventory", "recover"):
+    routes = {name: name for name in (
+        "rag", "ticket", "inventory", "create_ticket", "update_ticket", "compose", "recover"
+    )}
+    builder.add_edge(START, "retrieve_approved_memories")
+    builder.add_edge("retrieve_approved_memories", "route")
+    for source in (
+        "route", "rag", "ticket", "inventory", "create_ticket", "update_ticket", "recover"
+    ):
         builder.add_conditional_edges(source, partial(_dispatch, origin=source), routes)
     builder.add_edge("compose", END)
     return builder.compile()
@@ -264,7 +358,10 @@ async def aquery_with_proposal(
     answer = ""
     chunks: list[KnowledgeChunk] = []
     try:
-        result = await knowledge_graph.ainvoke({"question": question})
+        initial_state: KnowledgeState = {"question": question}
+        if user_id is not None:
+            initial_state["memory_user_id"] = user_id
+        result = await knowledge_graph.ainvoke(initial_state)
         if not isinstance(result.get("answer"), str):
             raise RuntimeError("Knowledge graph did not produce an answer.")
         answer = result["answer"]

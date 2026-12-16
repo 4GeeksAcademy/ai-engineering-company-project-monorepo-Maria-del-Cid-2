@@ -28,7 +28,9 @@ class PermissionMatrixTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_agent_and_playground_list_and_call_permissions(self):
         matrix = {
-            "nexova-support-agent": {"incidents:read", "inventory:read"},
+            "nexova-support-agent": {
+                "incidents:read", "incidents:create", "incidents:status", "inventory:read"
+            },
             "mcp-playground-test": set(TOOL_SCOPES.values()),
         }
         registered_tools = [SimpleNamespace(name=name) for name in TOOL_SCOPES]

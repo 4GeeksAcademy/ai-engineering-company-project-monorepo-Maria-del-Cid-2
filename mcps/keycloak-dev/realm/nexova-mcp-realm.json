@@ -91,7 +91,12 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "defaultClientScopes": ["mcp-audience"],
-      "optionalClientScopes": ["incidents:read", "inventory:read"]
+      "optionalClientScopes": [
+        "incidents:read",
+        "inventory:read",
+        "incidents:create",
+        "incidents:status"
+      ]
     },
     {
       "clientId": "mcp-playground-test",

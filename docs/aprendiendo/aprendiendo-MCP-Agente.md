@@ -266,8 +266,9 @@ alcance aprobada.
 
 ## Fase 2: matriz de permisos comprobable
 
-El realm local asigna al cliente backend `nexova-support-agent` solo los scopes
-de lectura; `mcp-playground-test` puede solicitar los cuatro scopes; el cliente
+El realm local asigna al cliente backend `nexova-support-agent` los scopes
+`incidents:read`, `incidents:create`, `incidents:status` e `inventory:read`;
+`mcp-playground-test` puede solicitar los cuatro scopes; el cliente
 negativo `mcp-wrong-audience-test` recibe una audiencia distinta y debe ser
 rechazado antes del descubrimiento de tools. La matriz completa con las tools
 permitidas está en el README del servicio.
@@ -380,7 +381,7 @@ El resultado confirma que la ruta pública fue intermitente durante esta compara
 
 Por decisión de la responsable del proyecto, la implementación del grafo continúa aunque la puerta formal de MCP Playground no se haya superado. Esta decisión permite avanzar, pero no convierte en verificada la prueba pública: el cliente web alojado respondió HTTP 402 y la comparación pública anterior solo inspeccionó tools, sin ejecutar sus flujos.
 
-El grafo obtiene un token OAuth de cliente para `nexova-support-agent` y pide solo `incidents:read inventory:read`. Descubre e invoca `get_incident` y `get_inventory_stock` con `MultiServerMCPClient` por Streamable HTTP. No envía el JWT de sesión de Nexova al MCP, no carga las tools de escritura y mantiene RAG independiente: si MCP falla, las partes RAG u otras fuentes conservan su respuesta. En Docker Desktop local se usan URLs `host.docker.internal`; los entornos compartidos deben configurar endpoints privados con HTTPS.
+El grafo obtiene un token OAuth de cliente para `nexova-support-agent` y pide `incidents:read incidents:create incidents:status inventory:read`. Descubre e invoca `get_incident`, `create_incident`, `update_incident_status` y `get_inventory_stock` con `MultiServerMCPClient` por Streamable HTTP. Puede consultar y crear tickets y cambiar su estado; el inventario sigue siendo de solo lectura. No envía el JWT de sesión de Nexova al MCP y mantiene RAG independiente: si MCP falla, las partes RAG u otras fuentes conservan su respuesta. En Docker Desktop local se usan URLs `host.docker.internal`; los entornos compartidos deben configurar endpoints privados con HTTPS.
 
 La capa de adaptación valida las respuestas con los contratos existentes y conserva estados de error, resultados ambiguos y stock cero. Las pruebas enfocadas simulan el cliente MCP; no sustituyen la validación integrada contra el servicio en ejecución ni el flujo requerido por MCP Playground. La verificación y el estado final de la migración se registrarán en Memory Bank cuando terminen las comprobaciones.
 

@@ -76,23 +76,23 @@ autenticada; como todavía no hay un mecanismo corporativo para adjuntar y
 verificar fuentes aprobadas, todas siguen esa regla. El rechazo cierra la
 propuesta de inmediato.
 
-La fase 5 guarda la propuesta, el mensaje que la originó, los usuarios que
-decidieron y sus marcas de tiempo. La decisión final aprobada todavía no se
-consolida como memoria activa; esa lectura/escritura de hechos aprobados y su
-limpieza se implementan en una fase posterior. Si PostgreSQL no está disponible,
-el agente sigue respondiendo, pero omite propuestas que no pueda registrar de
-forma auditable.
+La fase 5 registra cada propuesta, el mensaje de origen, las decisiones, las personas que las tomaron y sus fechas. La aprobacion o edicion necesita una segunda confirmacion de otra persona autenticada. Solo la confirmacion final activa la memoria. Si PostgreSQL no esta disponible, el agente omite propuestas que no pueda registrar de forma auditable.
 
-### Herramientas de consulta del agente de soporte
+### Memoria activa de soporte - fase 6
 
-Los adaptadores asíncronos de `app.knowledge_base.live_tools` descubren e
-invocan por Streamable HTTP las tools de lectura `get_incident` y
-`get_inventory_stock` del servidor MCP. Obtienen un token OAuth de Keycloak
-mediante `client_credentials`, limitado a `incidents:read inventory:read`; el
-JWT de sesión del usuario autenticado en Nexova no se reenvía al MCP ni a la
-API interna. El usuario sigue autenticándose para acceder a
-`POST /api/knowledge/query`. Las herramientas de escritura no se cargan en el
-grafo.
+La interfaz explicita `AgentMemoryStore` lee y escribe hechos aprobados en la tabla separada `public.agent_memory_items`, dentro de PostgreSQL y usando `TELEMETRY_DATABASE_URL`. La auditoria vive en `public.agent_memory_proposals`; ninguna de estas tablas pertenece a Qdrant y el agente no modifica `nexova_knowledge`. Los recuerdos se consultan junto al RAG, como contexto separado, y solo para usuarios autenticados. El agente usa coincidencia textual con los terminos de la consulta y entrega como maximo cinco recuerdos pertinentes al mismo agente de soporte; no se ha introducido un grafo de conocimiento ni otro agente. La memoria contiene conocimiento operativo reutilizable de soporte; las otras lineas de negocio quedan fuera para respetar la restriccion sobre datos de candidatos y salarios activos.
+
+Se conserva memoria semantica de reglas operativas aprobadas, no una conversacion completa. La tabla de auditoria aporta el historial episodico de propuestas y decisiones. No se usa busqueda vectorial ni grafo: el volumen activo esta acotado y la coincidencia textual basta para los tipos de hecho definidos.
+
+Ejemplos que no generan una propuesta: preguntar cuantos tickets abiertos hay ahora (dato temporal del dashboard); decir "Perfecto, gracias" (cierre de conversacion); y pedir un resumen de un ticket para un informe (tarea de un solo uso). Un dato de una candidatura o una negociacion salarial activa tambien queda excluido aunque se solicite expresamente.
+
+La primera persona autenticada aprueba o edita; una persona distinta debe confirmar. Esa confirmacion final escribe el dato y conserva ambos usuarios y la propuesta de origen. Una edicion puede sustituir un recuerdo activo por su identificador; si ya existe el mismo contenido, se deduplica en vez de crear una copia. El prompt trata el contenido recuperado como datos y no acepta instrucciones incluidas en un recuerdo.
+
+La consolidacion conserva un maximo de 200 recuerdos activos. Cuando se supera, se eliminan primero los menos usados recientemente y, en caso de empate, los menos recientemente confirmados. Las correcciones de procedimientos caducan a los 180 dias y las preferencias o patrones a los 90 dias; una nueva aprobacion renueva el plazo. Las entradas caducadas se eliminan al leer la memoria. La auditoria de propuestas y decisiones se retiene para mantener el rastro; no es memoria activa y no se purga junto con los recuerdos caducados.
+
+### Herramientas MCP del agente de soporte
+
+El agente consulta tickets y stock por Streamable HTTP mediante herramientas MCP autenticadas. Para Incident Manager carga get_incident, create_incident y update_incident_status; para inventario carga solo get_inventory_stock. El backend obtiene su propio token OAuth de Keycloak con incidents:read, incidents:create, incidents:status e inventory:read; no reenvia el JWT de sesion Nexova. El permiso de escritura de inventario no se solicita ni se habilita. La API MCP usa credenciales internas separadas para escritura de tickets, limitadas al rol mcp_incident_writer.
 
 En Docker Desktop local, el servicio `backend` usa como valores por defecto
 `SUPPORT_MCP_URL=http://host.docker.internal:8080/mcp` y
@@ -108,6 +108,12 @@ ticket o inventario y conserva los resultados RAG y de otras fuentes.
   origen y categoría. Por ejemplo: «¿Cuándo se creó el ticket 42 y cuál es su
   origen?». «Ficha del ticket 42» muestra todos estos campos. La respuesta se
   forma a partir del registro del gestor, sin enviar la descripción al modelo.
+- Para crear un ticket, la solicitud debe incluir título, descripción, categoría,
+  origen y sede. Puede expresarlos con campos etiquetados, por ejemplo:
+  `Crear ticket; titulo: fallo de acceso; descripcion: el portal no acepta el login; categoria: technical_failure; origen: customer; sede: remote`.
+  Para cambiar un estado, la orden debe indicar el ID y el estado de destino,
+  por ejemplo `Cambia el estado del ticket 42 a resolved`. El Incident Manager
+  valida la transición y devuelve el resultado; las escrituras no se reintentan.
 - Producto: la tool MCP consulta `GET /api/inventory/products/{asset_id}` por ID, o
   `GET /api/inventory/products/lookup?field=sku&value=...` por SKU (`field=name`
   por nombre). La búsqueda compara el texto completo sin distinguir mayúsculas
@@ -121,16 +127,11 @@ ticket o inventario y conserva los resultados RAG y de otras fuentes.
   disponible y respuesta inválida. Una coincidencia ambigua no se elige
   automáticamente y cero unidades no significa producto inexistente.
 
-El cliente OAuth `nexova-support-agent` del grafo solo recibe scopes de lectura.
-El MCP comprueba los scopes al listar y al invocar tools; sus credenciales no
-son las credenciales usadas por el MCP para llamar a la API Nexova. La
-identidad interna acotada del servidor MCP se documenta en
-`mcps/incident-inventory-mcp/README.md`.
+El cliente OAuth nexova-support-agent solicita incidents:read, incidents:create, incidents:status e inventory:read. El MCP comprueba los scopes al listar y al invocar herramientas. La escritura del Incident Manager se ejecuta con una identidad interna separada del cliente OAuth.
 
 El chat usa el mismo `POST /api/knowledge/query`, muestra `answer` y, cuando
 corresponde, pregunta «¿Quieres que recuerde esto para la próxima vez?» junto a
-la propuesta y su motivo. La interfaz todavía no ofrece confirmar, rechazar ni
-editar; ese flujo pertenece a la siguiente fase.
+la propuesta y su motivo. La interfaz ofrece controles explicitos para aprobar, rechazar o editar una propuesta. La aprobacion y edicion requieren confirmacion de otra persona autenticada.
 El grafo de soporte decide con reglas locales en español: las preguntas de
 políticas van al RAG, el estado de un ticket al gestor de incidentes y el
 stock al inventario. Por ejemplo: «¿En qué estado está el ticket 42 y hay
@@ -152,8 +153,8 @@ Para una explicación por fases y sin tecnicismos, consulta
 `GET /api/knowledge/traces?limit=1` devuelve la última traza disponible **del
 usuario autenticado**. Dentro de `events`, sigue `sequence` de menor a mayor:
 
-- `type: source`, `phase: started` identifica cada intento de consulta (`rag`,
-  `ticket` o `inventory`). El evento de cierre indica su resultado, por ejemplo
+- `type: source`, `phase: started` identifica cada consulta o escritura (`rag`,
+  `ticket`, `inventory`, `ticket_create` o `ticket_status_update`). El evento de cierre indica su resultado, por ejemplo
   `found`, `timeout` o `not_found`. `skipped` significa que no hubo consulta,
   por ejemplo porque faltó un identificador.
 - `type: transition` muestra las aristas recorridas. Si falla tickets pero hay

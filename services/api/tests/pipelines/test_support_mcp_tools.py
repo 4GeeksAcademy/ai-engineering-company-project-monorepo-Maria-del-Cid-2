@@ -1,4 +1,4 @@
-"""Focused tests for MCP-backed read-only support tools."""
+"""Focused tests for MCP-backed support tools."""
 
 from __future__ import annotations
 

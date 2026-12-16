@@ -9,6 +9,7 @@ export interface KnowledgeQueryResponse {
     content: string;
     reason: string;
     customer_name: string | null;
+    replaces_memory_id: string | null;
   } | null;
 }
 

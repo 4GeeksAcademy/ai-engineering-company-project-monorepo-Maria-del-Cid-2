@@ -213,6 +213,11 @@ export default function KnowledgePage() {
           {pendingProposal.customer_name && (
             <p className="mt-2 text-sm font-semibold">Cliente: {pendingProposal.customer_name}</p>
           )}
+          {pendingProposal.replaces_memory_id && (
+            <p className="mt-2 text-sm text-brand-anthracite/70">
+              Esta propuesta actualizará una memoria aprobada existente.
+            </p>
+          )}
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{pendingProposal.content}</p>
           <p className="mt-2 text-xs text-brand-anthracite/60">Motivo: {pendingProposal.reason}</p>
           {pendingProposal.decision === "awaiting_second_confirmation" ? (
