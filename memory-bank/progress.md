@@ -1486,3 +1486,31 @@ No se han ejecutado pruebas ni se ha actualizado un realm Keycloak en ejecucion.
 ## Documentacion final de memoria del agente — fase 7
 
 Se creó `docs/aprendiendo/aprendiendo-memoria-automejora-agente.md` con una explicación accesible de las siete fases, las reglas empresariales de memoria, la arquitectura PostgreSQL separada de RAG, las decisiones y auditoría explícitas, la confirmación por dos personas, la consolidación y caducidad, y la ampliación de herramientas MCP para tickets. Incluye recorridos ilustrativos de aprobación, rechazo, edición y descarte ambiguo; se etiquetan como ejemplos y no como pruebas reales. No se ejecutaron pruebas en esta fase de documentación.
+
+## Revisión de requisitos de memoria — acción 1
+
+Se completó la primera mejora pendiente: la guía ahora documenta tres casos memorables del briefing de Nexova (corrección de SLA, preferencia de comunicación de empresa cliente y regla de escalación para contrato premium), junto con los tres casos que no deben generar propuesta. No se modificó la lógica ni se ejecutaron pruebas; las acciones siguientes quedan pendientes de aprobación.
+
+## Revisión de requisitos de memoria — acción 2
+
+Se ejecutaron dos ciclos del repositorio contra el servicio PostgreSQL temporal `postgres-integration`, con base `test_job_runner` y datos `tmpfs`: aprobación inicial, confirmación con otro ID sintético, registro de auditoría, consolidación y recuperación del recuerdo; y rechazo explícito, registro de auditoría y cero recuerdos activos para esa propuesta. La evidencia sanitizada está en `docs/aprendiendo/evidencia-ciclos-memoria.json`. No se ejercitaron la UI ni la autenticación HTTP; la evidencia delimita este alcance. El contenedor temporal se retirará al terminar esta acción.
+
+## Revisión de requisitos de memoria — acción 3
+
+Se añadió `services/api/tests/test_agent_memory_repository.py` con pruebas de integración que exigen otra persona para confirmar, comprueban la escritura y lectura del recuerdo aprobado, el rechazo sin escritura activa, la existencia de una sola propuesta abierta, el descarte por ambigüedad y la consolidación de contenido editado. La suite solo acepta la base local aislada `test_job_runner` y omite la ejecución si no se configura expresamente `AGENT_MEMORY_TEST_DATABASE_URL`. Las cuatro pruebas pasaron contra el servicio temporal; se detuvo al terminar. El comando reproducible está documentado en `services/api/README.md`.
+
+## Revisión de requisitos de memoria — acción 4
+
+Se concretó y aplicó la política de propuestas sin respuesta: duran siete días desde su creación; al consultar el estado una vez vencidas, se registran como `expired`, dejan de aparecer y nunca activan memoria. Un mensaje normal que cambia de tema las cierra como `discarded_ambiguous` y después continúa con la consulta. También se corrigió el caso de una propuesta que ya esperaba segunda confirmación: quien hizo la primera aprobación puede cambiar de tema y provocar el descarte, sin que eso cuente como una segunda decisión. Se documentó la política en la guía de aprendizaje y el README del backend. Pasaron siete pruebas contra PostgreSQL temporal y una prueba de continuación de ruta; el servicio temporal se detuvo.
+
+## Revisión de requisitos de memoria — acción 5
+
+Se reforzó el filtro determinista antes de crear propuestas y también al validar ediciones. Normaliza acentos y examina el mensaje de origen, el contenido, el motivo y el cliente. Bloquea CV/notas de entrevista, evaluaciones, identificadores o datos personales vinculados a candidatos, nombres vinculados explícitamente a selección, salarios de candidatos y salarios asociados a negociaciones activas; conserva el bloqueo de correcciones sobre un ticket individual. Si detecta contenido prohibido, puede responder la consulta pero no registra la propuesta. La guía y el README explican el alcance y la limitación de que las reglas de texto no detectan con certeza datos ocultos u ofuscados. Pasaron cinco pruebas unitarias, incluida la supresión de una propuesta prohibida sin perder la respuesta.
+
+## Revisión de requisitos de memoria — acción 6
+
+Se acotó la auditoría a 180 días: los rechazos, descartes y vencimientos cuentan el plazo desde que se resuelven; una auditoría que respalda un recuerdo aprobado se conserva mientras ese recuerdo siga activo y durante 180 días desde que deja de estarlo. `MemoryProposalRepository` marca el inicio del plazo, y la limpieza se ejecuta al leer recuerdos o consultar, crear y resolver propuestas. Antes de borrar, comprueba que no quede un recuerdo activo con ese `source_proposal_id`. El README del backend y la guía de aprendizaje documentan la política y que la limpieza es oportunista: si no hay interacciones, se ejecutará en la siguiente.
+
+## Revisión final de memoria — pruebas de retención y privacidad
+
+La limpieza de auditoría elimina primero recuerdos caducados aunque no se hayan consultado, inicia el plazo de auditoría en la fecha de caducidad y conserva el rastro activo hasta 180 días después. Se añadieron pruebas para verificar la retención de rechazos y de aprobaciones mientras el recuerdo está activo y tras su caducidad. El filtro de privacidad ahora detecta nombres asociados a candidaturas sin exigir mayúsculas y rechaza correos e identificadores directos incluso sin etiqueta de candidato; se agregaron casos unitarios. Las dos suites de memoria pasaron contra PostgreSQL de integración temporal: 15 pruebas aprobadas. El filtro sigue siendo determinista y no cubre cualquier paráfrasis u ofuscación; la guía documenta ese límite y el comportamiento conservador.

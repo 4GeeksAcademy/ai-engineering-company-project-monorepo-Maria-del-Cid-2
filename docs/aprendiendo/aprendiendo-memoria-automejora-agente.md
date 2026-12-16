@@ -95,7 +95,23 @@ Tras preparar una respuesta, el mismo agente puede devolver también el campo
 Una propuesta válida incluye el tipo de hecho, su contenido y el motivo. Si no
 hay un hecho estable y reutilizable, el campo queda vacío.
 
-Algunos ejemplos que no deben generar propuestas:
+Ejemplos que sí deberían generar una propuesta, según el briefing de Nexova:
+
+1. «En realidad los tickets de nómina para clientes de retail ahora se
+   resuelven en 24 horas, no en 48 como decía el SLA anterior». Es una
+   corrección de procedimiento.
+2. «Ese cliente de finanzas siempre pide que le confirmemos por email antes de
+   cerrar un ticket, aunque el sistema permita cerrarlo directo». Es una
+   preferencia recurrente de una empresa cliente.
+3. «Los tickets marcados como urgente de clientes con contrato premium deben
+   ir directo a un agente senior, no a la cola general; eso cambió este mes».
+   Es un patrón operativo de escalación.
+
+Estos ejemplos indican que el agente puede proponer el recuerdo; no significan
+que deba guardarlo automáticamente. La decisión explícita y la segunda
+confirmación siguen siendo necesarias.
+
+Ejemplos que no deben generar propuestas:
 
 1. «¿Cuántos tickets abiertos hay ahora?» es una consulta temporal que pertenece
    al dashboard.
@@ -124,6 +140,43 @@ hizo la primera decisión no puede confirmarla también. La persona puede enviar
 su decisión y añadir otra pregunta en el mismo turno: el backend resuelve
 primero la propuesta y después continúa con esa pregunta.
 
+La propuesta vence exactamente siete días después de crearse. El sistema marca
+`expired` y deja de mostrarla como pendiente cuando se consulta su estado tras
+ese plazo; la auditoría conserva la fecha y el resultado. Si no llega ninguna
+respuesta, nunca se interpreta como aprobación. Si antes del vencimiento llega
+una pregunta normal o un cambio de tema, se registra `discarded_ambiguous` y
+el agente continúa con esa pregunta. La regla también sirve mientras falta la
+segunda confirmación: la primera persona aprobadora puede cambiar de tema y
+descartar la propuesta, porque ese mensaje no cuenta como segunda aprobación.
+Para retomar un tema vencido o descartado, el usuario vuelve a presentar el
+hecho para generar una propuesta nueva.
+
+Antes de registrar una propuesta, el backend comprueba el mensaje original y
+todos los campos propuestos: contenido, motivo y empresa cliente. Normaliza
+acentos y detecta expresiones en español e inglés. Bloquea los CV y las notas
+de entrevista, datos personales o evaluaciones cuando aparecen vinculados a
+candidaturas, nombres de candidatos junto al contexto de selección, y datos de
+salario asociados a una persona candidata o a una negociación salarial activa
+de headhunting. También bloquea una propuesta que solo describe un ticket
+concreto. La misma comprobación se aplica cuando una persona edita una
+propuesta. Si detecta contenido prohibido, el agente puede contestar la
+consulta, pero no presenta ni registra una nueva propuesta de memoria.
+
+Estas comprobaciones son reglas de texto para reconocer datos explícitos; no
+pueden identificar de forma fiable una identidad oculta, una clave inventada o
+una descripción deliberadamente ambigua. Por eso las propuestas que pasan el
+filtro siguen necesitando la aprobación y la confirmación de dos personas, y
+el filtro no sustituye la validación de una fuente corporativa aprobada cuando
+sea necesaria.
+
+El filtro falla de forma conservadora cuando encuentra un nombre asociado a
+una candidatura, un correo o identificador directo, o señales de evaluación y
+entrevista. También se aplica al contenido editado antes de guardarlo. Se
+añadieron pruebas para nombres escritos en minúsculas y datos identificativos
+sin una etiqueta de candidato. Como sigue siendo un filtro determinista de
+texto, no reconoce todas las formas posibles de ocultar o parafrasear datos;
+por eso el contenido dudoso debe rechazarse y no convertirse en propuesta.
+
 ### Fase 6: memoria activa y consolidación
 
 Se añadió la interfaz explícita `AgentMemoryStore` para leer y escribir
@@ -140,8 +193,16 @@ La consolidación aplica límites para que el almacén no crezca sin control:
 - Las preferencias y los patrones caducan a los 90 días.
 - Una nueva aprobación renueva la fecha de caducidad. Las entradas caducadas
   se eliminan al leer la memoria.
-- La auditoría de propuestas y decisiones se conserva aunque el recuerdo se
-  rechace, se descarte o caduque.
+- La auditoría de una propuesta aprobada se conserva mientras esa propuesta
+  respalde un recuerdo activo. Cuando el recuerdo deja de estar activo, su
+  auditoría se conserva 180 días adicionales.
+- Los rechazos, descartes por ambigüedad y vencimientos se conservan durante
+  180 días desde su resolución. Después se eliminan para que el historial no
+  crezca sin límite.
+- La limpieza se ejecuta al leer recuerdos o gestionar propuestas. Antes de
+  eliminar una auditoría, el sistema comprueba que no siga asociada a un
+  recuerdo activo. Por eso un periodo sin actividad puede retrasar la limpieza
+  hasta la siguiente interacción del agente.
 - Una edición confirmada puede sustituir un recuerdo indicado; si el mismo
   hecho ya existe, el sistema lo deduplica en vez de crear una copia.
 
@@ -223,6 +284,15 @@ API](../../services/api/README.md), el [README del servidor MCP](../../mcps/inci
 y el [Memory Bank](../../memory-bank/progress.md). La configuración editada del
 realm está en `mcps/keycloak-dev/realm/nexova-mcp-realm.json`.
 
+Se ejecutaron dos ciclos del repositorio de memoria contra un PostgreSQL
+temporal con almacenamiento `tmpfs`: una aprobación en dos pasos, con dos
+identificadores sintéticos distintos, y un rechazo. En el primer ciclo se
+comprobó que la memoria aprobada se guardó y pudo recuperarse; en el segundo,
+que la decisión quedó auditada y no creó memoria activa. Los detalles
+sanitizados están en [evidencia-ciclos-memoria.json](./evidencia-ciclos-memoria.json).
+El recorrido no llamó al chat, a la interfaz web ni a la autenticación HTTP: no
+es una prueba end-to-end del usuario ni una validación en producción.
+
 El cambio de realm en el repositorio no actualiza automáticamente un Keycloak
 que ya esté ejecutándose. Para usar los nuevos permisos en un entorno activo,
 hay que aplicar la configuración, reiniciar el backend para que obtenga un
@@ -230,7 +300,8 @@ token nuevo y conservar la cuenta interna `mcp_incident_writer` del servicio
 MCP. La disponibilidad de PostgreSQL, las credenciales de servicio y la
 conexión MCP también dependen de la configuración del entorno.
 
-No se ejecutaron pruebas durante la fase final de documentación. Los
-recorridos anteriores son ilustrativos y no se deben presentar como una
-validación manual reciente del backoffice, una prueba en producción o una
-ejecución pública en MCP Playground.
+Las suites focalizadas de memoria pasaron (15 pruebas: privacidad y repositorio
+PostgreSQL temporal). No se ejecutó la suite completa del backend ni se validó
+la interfaz del backoffice de extremo a extremo. El ciclo aislado no debe
+presentarse como una prueba en producción o una ejecución pública en MCP
+Playground.

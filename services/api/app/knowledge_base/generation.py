@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 from collections.abc import Sequence
 from typing import Any
 
@@ -54,17 +55,73 @@ hay ahora?”, agradecimientos como “Perfecto, gracias” ni tareas de una sol
 como “resume este ticket para un informe”. Tampoco propongas datos personales de
 candidatos (CV, evaluaciones o notas), información salarial de negociaciones
 activas de headhunting ni correcciones que solo aplican a un ticket concreto.
+Aunque el usuario lo pida, nunca propongas ni guardes esos datos prohibidos.
 Ante la duda, devuelve memory_proposal:null. No guardes nada: la propuesta se
 mostrará a la persona y requiere una decisión explícita posterior."""
 
-_FORBIDDEN_MEMORY_TEXT = re.compile(
-    r"\b(?:candidat[oa]s?|curr[ií]culum(?:es)?|cv|headhunting|"
-    r"salari[oa]s?|sueldos?|negociaci[oó]n(?:es)?\s+(?:salarial|de\s+salarios))\b",
-    re.IGNORECASE,
-)
 _SINGLE_TICKET_REFERENCE = re.compile(
     r"\b(?:ticket|incidencia|incidente)\s*(?:n(?:[úu]m(?:ero)?)?\.?\s*)?"
     r"(?:#|id\s*)?\d+\b",
+    re.IGNORECASE,
+)
+_SINGLE_TICKET_REFERENCE_NORMALIZED = re.compile(
+    r"\b(?:ticket|incidencia|incidente)\s*(?:numero\s*)?(?:#|id\s*)?\d+\b"
+)
+
+
+_CANDIDATE_CONTEXT = re.compile(
+    r"\b(?:candidate|candidates|applicant|applicants|candidato|candidata|"
+    r"candidatos|candidatas|candidatura|candidaturas|aspirante|aspirantes|"
+    r"postulante|postulantes|headhunting|recruitment|selection process|"
+    r"proceso de seleccion)\b"
+)
+_CANDIDATE_NAMED_PERSON = re.compile(
+    r"\b(?:candidate|candidato|candidata|applicant|aspirante)\s+"
+    r"[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,2}\b"
+)
+_PERSON_BEFORE_CANDIDATE = re.compile(
+    r"\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,2}"
+    r"(?:\s+|,\s*)(?:(?:is an? |es )?"
+    r"(?:candidate|applicant|candidato|candidata|aspirante))\b"
+)
+_CANDIDATE_PRIVATE_DATA = re.compile(
+    r"\b(?:personal data|datos personales|cv|curriculum(?: vitae)?|resumes?|"
+    r"interview notes|notas? de entrevista|evaluaciones?|assessments?|"
+    r"calificaciones?|scores?|rankings?|dni|passport|pasaporte|"
+    r"date of birth|fecha de nacimiento|phone|telefono|email|correo|"
+    r"address|direccion|contact details|datos de contacto)\b"
+)
+_CANDIDATE_RECORD = re.compile(
+    r"\b(?:cv|curriculum(?: vitae)?|resumes?|interview notes|notas? de entrevista)\b"
+)
+_SALARY_INFORMATION = re.compile(
+    r"\b(?:salary|salaries|salario|salarios|salarial|salariales|sueldo|sueldos|remuneracion|"
+    r"retribucion|compensacion|compensation|wage|wages)\b"
+)
+_SALARY_NEGOTIATION = re.compile(
+    r"\b(?:negotiation|negotiations|negotiating|negociacion|"
+    r"negociaciones|negociando)\b"
+)
+_ACTIVE_STATE = re.compile(
+    r"\b(?:active|activa|activos|activas|current|currently|actual|actualmente|ongoing|in progress|"
+    r"en curso|vigente|vigentes)\b"
+)
+
+
+_CANDIDATE_PERSON_ASSOCIATED = re.compile(
+    r"\b(?:candidate|candidates|candidato|candidata|candidatos|candidatas|"
+    r"applicant|applicants|aspirante|aspirantes)\s+[a-z]{2,}"
+    r"(?:\s+[a-z]{2,}){0,2}\b"
+)
+_PERSON_ASSOCIATED_WITH_CANDIDATE_NORMALIZED = re.compile(
+    r"\b[a-z]{2,}(?:\s+[a-z]{2,}){0,2}\s+"
+    r"(?:candidate|applicant|candidato|candidata|aspirante)\b"
+)
+_DIRECT_IDENTIFIER = re.compile(
+    r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|"
+    r"\b(?:dni|nie|passport|pasaporte)\s*[:#-]?\s*[A-Z0-9-]{6,}\b|"
+    r"\b(?:phone|telefono|tel[eé]fono|mobile|m[oó]vil)\s*[:#-]?\s*"
+    r"\+?[0-9][0-9 ().-]{7,}[0-9]\b",
     re.IGNORECASE,
 )
 
@@ -72,10 +129,41 @@ _SINGLE_TICKET_REFERENCE = re.compile(
 def _proposal_is_allowed(question: str, proposal: MemoryProposal | None) -> bool:
     if proposal is None:
         return True
-    candidate_text = f"{question}\n{proposal.content}\n{proposal.customer_name or ''}"
-    if _FORBIDDEN_MEMORY_TEXT.search(candidate_text):
+    raw_text = "\n".join((
+        question,
+        proposal.content,
+        proposal.reason,
+        proposal.customer_name or "",
+    ))
+    candidate_text = "".join(
+        character
+        for character in unicodedata.normalize("NFKD", raw_text).casefold()
+        if not unicodedata.combining(character)
+    )
+    has_candidate_context = bool(_CANDIDATE_CONTEXT.search(candidate_text))
+    has_candidate_private_data = bool(_CANDIDATE_PRIVATE_DATA.search(candidate_text))
+    has_candidate_record = bool(_CANDIDATE_RECORD.search(candidate_text))
+    has_salary_information = bool(_SALARY_INFORMATION.search(candidate_text))
+    has_salary_negotiation = bool(_SALARY_NEGOTIATION.search(candidate_text))
+    has_active_state = bool(_ACTIVE_STATE.search(candidate_text))
+    if (
+        has_candidate_record
+        or _DIRECT_IDENTIFIER.search(raw_text)
+        or _CANDIDATE_NAMED_PERSON.search(raw_text)
+        or _PERSON_BEFORE_CANDIDATE.search(raw_text)
+        or _CANDIDATE_PERSON_ASSOCIATED.search(candidate_text)
+        or _PERSON_ASSOCIATED_WITH_CANDIDATE_NORMALIZED.search(candidate_text)
+        or (has_candidate_context and has_candidate_private_data)
+    ):
         return False
-    if _SINGLE_TICKET_REFERENCE.search(candidate_text):
+    if has_salary_information and (
+        has_candidate_context or (has_salary_negotiation and has_active_state)
+    ):
+        return False
+    if (
+        _SINGLE_TICKET_REFERENCE.search(candidate_text)
+        or _SINGLE_TICKET_REFERENCE_NORMALIZED.search(candidate_text)
+    ):
         return False
     return True
 

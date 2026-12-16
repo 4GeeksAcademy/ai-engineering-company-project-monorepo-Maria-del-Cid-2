@@ -1,0 +1,27 @@
+﻿{
+    "checked_at_utc":  "2026-12-14T18:15:44.0941796Z",
+    "transport":  "MCP Playground server API using Streamable HTTP",
+    "mcp_url":  "http://127.0.0.1:8080/mcp",
+    "playground_api":  "http://127.0.0.1:3010",
+    "checks":  {
+                   "missing_token_http":  401,
+                   "wrong_audience_http":  401,
+                   "read_only_tools":  [
+                                           "get_incident",
+                                           "get_inventory_stock"
+                                       ],
+                   "read_only_create_http":  500,
+                   "playground_tools":  [
+                                            "create_incident",
+                                            "get_incident",
+                                            "get_inventory_stock",
+                                            "update_incident_status"
+                                        ],
+                   "fixture_incident_read":  "passed",
+                   "inventory_id_sku_zero_ambiguous_missing":  "passed",
+                   "created_test_incident_id":  3,
+                   "incident_workflow_and_invalid_transition":  "passed",
+                   "inventory_write_rejected_and_stock_unchanged":  "passed",
+                   "overall":  "passed"
+               }
+}

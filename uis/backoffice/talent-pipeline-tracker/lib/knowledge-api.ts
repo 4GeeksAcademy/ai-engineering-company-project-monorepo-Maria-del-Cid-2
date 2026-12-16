@@ -1,5 +1,9 @@
 import { nexovaApi } from "./nexova-api";
 
+// A knowledge query can include MCP tool discovery and remote calls, which
+// take longer than ordinary backoffice API requests.
+const KNOWLEDGE_REQUEST_TIMEOUT_MS = 60_000;
+
 export interface KnowledgeQueryResponse {
   answer: string;
   memory_decision_notice?: string | null;
@@ -34,6 +38,7 @@ export function queryKnowledge(question: string): Promise<KnowledgeQueryResponse
     method: "POST",
     json: { question },
     auth: true,
+    timeoutMs: KNOWLEDGE_REQUEST_TIMEOUT_MS,
   });
 }
 
@@ -55,5 +60,6 @@ export function decideMemoryProposal(input: {
     method: "POST",
     json: input,
     auth: true,
+    timeoutMs: KNOWLEDGE_REQUEST_TIMEOUT_MS,
   });
 }

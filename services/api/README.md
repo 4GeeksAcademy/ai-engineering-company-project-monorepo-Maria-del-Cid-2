@@ -78,6 +78,33 @@ propuesta de inmediato.
 
 La fase 5 registra cada propuesta, el mensaje de origen, las decisiones, las personas que las tomaron y sus fechas. La aprobacion o edicion necesita una segunda confirmacion de otra persona autenticada. Solo la confirmacion final activa la memoria. Si PostgreSQL no esta disponible, el agente omite propuestas que no pueda registrar de forma auditable.
 
+Política de propuesta pendiente: el plazo de respuesta es de siete días desde
+su creación. Al consultar el estado, una propuesta que alcanzó ese límite se
+marca `expired`, deja de mostrarse y conserva su auditoría; no requiere que el
+agente la apruebe ni que interprete el silencio. Un mensaje normal que cambia
+de tema antes del vencimiento se registra como `discarded_ambiguous` y la
+consulta continúa. Esto también cierra una propuesta que esperaba segunda
+confirmación, aunque escriba la primera persona aprobadora, porque el descarte
+no es una decisión de aprobación. Para retomar el asunto después del
+vencimiento o del descarte, el usuario debe volver a presentar el hecho y crear
+una propuesta nueva.
+
+El filtro determinista `_proposal_is_allowed` se ejecuta tanto al recibir la
+propuesta del modelo como al validar su edición. Revisa pregunta, contenido,
+motivo y empresa cliente después de normalizar acentos. Rechaza CV/notas de
+entrevista, nombres asociados a candidaturas, identificadores directos,
+datos personales o evaluaciones vinculadas a candidatos y datos
+salariales asociados a headhunting/personas candidatas o a una negociación
+salarial activa. También descarta referencias a un ticket individual. Una
+propuesta rechazada por el filtro no se registra; la respuesta normal del
+agente puede continuar. El filtro también rechaza correos e identificadores
+directos aunque no aparezca la palabra candidato y detecta nombres asociados a
+candidaturas sin depender de mayúsculas. Es una defensa conservadora basada en
+texto, no un detector universal de datos sensibles; las expresiones ocultas o
+parafraseadas pueden escapar a patrones deterministas, por lo que el contenido
+dudoso debe descartarse. Las decisiones aprobadas siguen requiriendo dos
+usuarios autenticados.
+
 ### Memoria activa de soporte - fase 6
 
 La interfaz explicita `AgentMemoryStore` lee y escribe hechos aprobados en la tabla separada `public.agent_memory_items`, dentro de PostgreSQL y usando `TELEMETRY_DATABASE_URL`. La auditoria vive en `public.agent_memory_proposals`; ninguna de estas tablas pertenece a Qdrant y el agente no modifica `nexova_knowledge`. Los recuerdos se consultan junto al RAG, como contexto separado, y solo para usuarios autenticados. El agente usa coincidencia textual con los terminos de la consulta y entrega como maximo cinco recuerdos pertinentes al mismo agente de soporte; no se ha introducido un grafo de conocimiento ni otro agente. La memoria contiene conocimiento operativo reutilizable de soporte; las otras lineas de negocio quedan fuera para respetar la restriccion sobre datos de candidatos y salarios activos.
@@ -88,7 +115,26 @@ Ejemplos que no generan una propuesta: preguntar cuantos tickets abiertos hay ah
 
 La primera persona autenticada aprueba o edita; una persona distinta debe confirmar. Esa confirmacion final escribe el dato y conserva ambos usuarios y la propuesta de origen. Una edicion puede sustituir un recuerdo activo por su identificador; si ya existe el mismo contenido, se deduplica en vez de crear una copia. El prompt trata el contenido recuperado como datos y no acepta instrucciones incluidas en un recuerdo.
 
-La consolidacion conserva un maximo de 200 recuerdos activos. Cuando se supera, se eliminan primero los menos usados recientemente y, en caso de empate, los menos recientemente confirmados. Las correcciones de procedimientos caducan a los 180 dias y las preferencias o patrones a los 90 dias; una nueva aprobacion renueva el plazo. Las entradas caducadas se eliminan al leer la memoria. La auditoria de propuestas y decisiones se retiene para mantener el rastro; no es memoria activa y no se purga junto con los recuerdos caducados.
+La consolidacion conserva un maximo de 200 recuerdos activos. Cuando se supera, se eliminan primero los menos usados recientemente y, en caso de empate, los menos recientemente confirmados. Las correcciones de procedimientos caducan a los 180 dias y las preferencias o patrones a los 90 dias; una nueva aprobacion renueva el plazo. Las entradas caducadas se eliminan al leer la memoria. La auditoria se conserva mientras su propuesta origine un recuerdo activo. Los rechazos, descartes, vencimientos y auditorias de recuerdos que ya no estan activos se conservan 180 dias desde su resolucion o desde que dejan de respaldar una memoria; despues se eliminan. La limpieza es oportunista y se ejecuta al leer memoria o gestionar propuestas, sin borrar auditorias que aun tengan un recuerdo activo asociado.
+
+Las pruebas de integración de memoria están en `tests/test_agent_memory_repository.py`. Usan PostgreSQL de integración, aislado en memoria temporal (tmpfs), y solo aceptan la base `test_job_runner` con el usuario `phase3_test`. Comprueban también el vencimiento a los siete días, el descarte ambiguo durante una segunda confirmación, la limpieza a 180 días y que una auditoría vinculada a un recuerdo activo se preserve hasta 180 días después de caducar. Desde la raíz del repositorio, ejecútalas con:
+
+```powershell
+docker compose --profile integration up -d postgres-integration
+$env:AGENT_MEMORY_TEST_DATABASE_URL = "postgresql://phase3_test:phase3_test_only@host.docker.internal:55432/test_job_runner"
+docker compose run --rm --no-deps -e AGENT_MEMORY_TEST_DATABASE_URL backend python -m unittest discover -s tests -p "test_agent_memory_*.py"
+Remove-Item Env:AGENT_MEMORY_TEST_DATABASE_URL
+docker compose --profile integration stop postgres-integration
+```
+
+La suite verifica la segunda confirmación por otra persona, la lectura de memoria aprobada, el rechazo sin escritura activa, el límite de una propuesta abierta, el descarte ambiguo, la consolidación del contenido editado y la retención de auditoría. Sin `AGENT_MEMORY_TEST_DATABASE_URL`, las pruebas de repositorio se omiten; validan además nombre de base, usuario y host antes de conectar. El mismo comando ejecuta las pruebas unitarias de privacidad, que no necesitan PostgreSQL.
+
+Las reglas del filtro de contenido tienen una suite unitaria independiente en
+`tests/test_agent_memory_policy.py`; no necesita PostgreSQL:
+
+```powershell
+docker compose run --rm --no-deps backend python -m unittest discover -s tests -p test_agent_memory_policy.py
+```
 
 ### Herramientas MCP del agente de soporte
 

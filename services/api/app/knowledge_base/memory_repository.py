@@ -18,6 +18,7 @@ DATABASE_URL_ENV = "TELEMETRY_DATABASE_URL"
 ACTIVE_MEMORY_LIMIT = 200
 PROCEDURE_MEMORY_TTL_DAYS = 180
 OTHER_MEMORY_TTL_DAYS = 90
+AUDIT_RETENTION_DAYS = 180
 _MEMORY_STOPWORDS = {
     "para", "como", "cuando", "donde", "desde", "esta", "este", "esto",
     "tiene", "tienen", "debe", "deben", "debo", "puede", "pueden", "que",
@@ -118,6 +119,7 @@ class AgentMemoryStore:
                     )
                     if not query_terms:
                         connection.commit()
+                        memory_proposal_repository.cleanup_audit(now=current)
                         return []
                     cursor.execute(
                         "SELECT memory_id, kind, content, customer_name, expires_at, last_used_at "
@@ -153,6 +155,7 @@ class AgentMemoryStore:
                             (current, row[0]),
                         )
                 connection.commit()
+            memory_proposal_repository.cleanup_audit(now=current)
             return result
         except MemoryStorageUnavailable:
             raise
@@ -282,6 +285,22 @@ class MemoryProposalRepository:
             self._initialize_once()
             self._ready = True
 
+    def cleanup_audit(self, *, now: datetime | None = None) -> int:
+        """Remove old resolved audit rows that no longer back active memory."""
+        self.initialize()
+        current = now or datetime.now(timezone.utc)
+        try:
+            with self._connect(_database_url()) as connection:
+                with connection.cursor() as cursor:
+                    self._cleanup_audit(cursor, current)
+                    deleted = cursor.rowcount
+                connection.commit()
+            return deleted
+        except MemoryStorageUnavailable:
+            raise
+        except psycopg.Error as exc:
+            raise MemoryStorageUnavailable("Memory audit cleanup failed") from exc
+
     def _initialize_once(self) -> None:
         try:
             with self._connect(_database_url()) as connection:
@@ -305,7 +324,8 @@ class MemoryProposalRepository:
                         "ADD COLUMN IF NOT EXISTS second_resolved_at TIMESTAMPTZ, "
                         "ADD COLUMN IF NOT EXISTS second_decision_message TEXT, "
                         "ADD COLUMN IF NOT EXISTS first_decision TEXT, "
-                        "ADD COLUMN IF NOT EXISTS replaces_memory_id UUID"
+                        "ADD COLUMN IF NOT EXISTS replaces_memory_id UUID, "
+                        "ADD COLUMN IF NOT EXISTS audit_retention_started_at TIMESTAMPTZ"
                     )
                     cursor.execute(
                         "CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_memory_one_open_proposal "
@@ -316,6 +336,11 @@ class MemoryProposalRepository:
                         "CREATE INDEX IF NOT EXISTS idx_agent_memory_proposals_expiry "
                         "ON public.agent_memory_proposals (expires_at) "
                         "WHERE decision IN ('pending','awaiting_second_confirmation')"
+                    )
+                    cursor.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_agent_memory_audit_retention "
+                        "ON public.agent_memory_proposals (audit_retention_started_at) "
+                        "WHERE audit_retention_started_at IS NOT NULL"
                     )
                 connection.commit()
             self._memory_store.initialize()
@@ -335,6 +360,7 @@ class MemoryProposalRepository:
                         "WHERE decision IN ('pending','awaiting_second_confirmation') AND expires_at <= %s",
                         (current, current),
                     )
+                    self._cleanup_audit(cursor, current)
                     cursor.execute(
                         "SELECT proposal_id, proposer_user_id, proposed_at, origin_message, kind, "
                         "COALESCE(decided_content, proposed_content), reason, customer_name, expires_at, "
@@ -374,6 +400,7 @@ class MemoryProposalRepository:
                         "WHERE decision IN ('pending','awaiting_second_confirmation') AND expires_at <= %s",
                         (current, current),
                     )
+                    self._cleanup_audit(cursor, current)
                     cursor.execute(
                         "INSERT INTO public.agent_memory_proposals "
                         "(proposal_id, proposer_user_id, proposed_at, expires_at, origin_message, "
@@ -421,7 +448,11 @@ class MemoryProposalRepository:
                         connection.commit()
                         raise MemoryProposalNotFound
                     if row[1] == "awaiting_second_confirmation":
-                        if user_id == row[3]:
+                        # A normal chat message is classified as ambiguous by
+                        # the caller, not as a second approval/rejection. It
+                        # must be able to close the proposal even when it
+                        # came from the first approver.
+                        if user_id == row[3] and decision != "discarded_ambiguous":
                             raise SecondConfirmationRequired
                         if decision not in {"approved", "rejected", "discarded_ambiguous"}:
                             raise MemoryProposalNotFound
@@ -459,6 +490,7 @@ class MemoryProposalRepository:
                             "resolved_at=%s, decision_message=%s WHERE proposal_id=%s",
                             (decision, user_id, current, decision_message, proposal_id),
                         )
+                    self._cleanup_audit(cursor, current)
                 connection.commit()
         except (MemoryProposalNotFound, MemoryStorageUnavailable):
             raise
@@ -469,6 +501,52 @@ class MemoryProposalRepository:
             "decision": final_decision,
             "resolved_at": resolved_at,
         }
+
+    @staticmethod
+    def _cleanup_audit(cursor: Any, now: datetime) -> None:
+        """Prune resolved audits after 180 days, keeping every active source."""
+        cutoff = now - timedelta(days=AUDIT_RETENTION_DAYS)
+        # Expired items stop being active even if no query has read memory
+        # since their expiry. Preserve the exact expiry as the audit clock.
+        cursor.execute(
+            "UPDATE public.agent_memory_proposals AS proposal "
+            "SET audit_retention_started_at=(SELECT MIN(item.expires_at) "
+            "FROM public.agent_memory_items AS item "
+            "WHERE item.source_proposal_id=proposal.proposal_id AND item.expires_at <= %s) "
+            "WHERE proposal.audit_retention_started_at IS NULL "
+            "AND proposal.decision='approved' AND proposal.resolved_at IS NOT NULL "
+            "AND EXISTS (SELECT 1 FROM public.agent_memory_items AS item "
+            "WHERE item.source_proposal_id=proposal.proposal_id AND item.expires_at <= %s) "
+            "AND NOT EXISTS (SELECT 1 FROM public.agent_memory_items AS item "
+            "WHERE item.source_proposal_id=proposal.proposal_id AND item.expires_at > %s)",
+            (now, now, now),
+        )
+        cursor.execute(
+            "DELETE FROM public.agent_memory_items WHERE expires_at <= %s", (now,)
+        )
+        cursor.execute(
+            "UPDATE public.agent_memory_proposals SET audit_retention_started_at=resolved_at "
+            "WHERE audit_retention_started_at IS NULL AND resolved_at IS NOT NULL "
+            "AND decision NOT IN ('pending','awaiting_second_confirmation','approved')"
+        )
+        # Approved proposal audits are retained for as long as their memory is
+        # active. Start their post-activity retention clock when that link ends.
+        cursor.execute(
+            "UPDATE public.agent_memory_proposals AS proposal "
+            "SET audit_retention_started_at=%s "
+            "WHERE proposal.audit_retention_started_at IS NULL "
+            "AND proposal.decision='approved' AND proposal.resolved_at IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM public.agent_memory_items AS item "
+            "WHERE item.source_proposal_id=proposal.proposal_id)",
+            (now,),
+        )
+        cursor.execute(
+            "DELETE FROM public.agent_memory_proposals AS proposal "
+            "WHERE proposal.audit_retention_started_at <= %s "
+            "AND NOT EXISTS (SELECT 1 FROM public.agent_memory_items AS item "
+            "WHERE item.source_proposal_id=proposal.proposal_id)",
+            (cutoff,),
+        )
 
 
 memory_proposal_repository = MemoryProposalRepository()
