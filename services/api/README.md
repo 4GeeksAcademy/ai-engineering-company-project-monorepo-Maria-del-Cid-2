@@ -52,15 +52,36 @@ a los fragmentos recuperados. Mantiene las restricciones de no inventar datos
 ni usar conocimiento externo.
 `app.knowledge_base.query()` coordina recuperación y generación.
 
-### Endpoint de consulta — fase 3 y propuestas de memoria — fase 4
+### Consulta y decisiones de memoria — fase 3, 4 y 5
 
 El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
 `{"question": "..."}` y devuelve `answer` más `memory_proposal`. La propuesta
 es `null` cuando no hay un hecho estable que merezca recordarse; si existe,
 incluye tipo, contenido, motivo y, para una preferencia, el nombre de la empresa
 cliente. No expone fragmentos, payloads, puntuaciones ni resultados de Qdrant.
-En esta fase la propuesta solo se muestra: aún no se guarda ni se interpreta una
-respuesta posterior como aprobación.
+Una propuesta se registra en la tabla PostgreSQL independiente
+`public.agent_memory_proposals`, usando `TELEMETRY_DATABASE_URL`; no se escribe
+en `nexova_knowledge` ni en las trazas. Solo existe una propuesta abierta a la
+vez. El usuario puede aprobar, rechazar o editar mediante
+`POST /api/knowledge/memory-proposal/decision`, que recibe una etiqueta
+estructurada y el identificador de la propuesta. La interfaz consulta la
+propuesta pendiente mediante `GET /api/knowledge/memory-proposal/pending`.
+
+Un texto normal en el chat nunca se interpreta como aprobación: si llega una
+consulta mientras hay una propuesta sin resolver, esta se audita como
+`discarded_ambiguous` y la consulta continúa. Las propuestas caducan a los siete
+días; el vencimiento se conserva en el registro de auditoría. Las propuestas
+aprobadas o editadas requieren una segunda confirmación de otra persona
+autenticada; como todavía no hay un mecanismo corporativo para adjuntar y
+verificar fuentes aprobadas, todas siguen esa regla. El rechazo cierra la
+propuesta de inmediato.
+
+La fase 5 guarda la propuesta, el mensaje que la originó, los usuarios que
+decidieron y sus marcas de tiempo. La decisión final aprobada todavía no se
+consolida como memoria activa; esa lectura/escritura de hechos aprobados y su
+limpieza se implementan en una fase posterior. Si PostgreSQL no está disponible,
+el agente sigue respondiendo, pero omite propuestas que no pueda registrar de
+forma auditable.
 
 ### Herramientas de consulta del agente de soporte
 

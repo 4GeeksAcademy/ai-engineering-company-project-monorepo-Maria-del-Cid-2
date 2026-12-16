@@ -12,6 +12,21 @@ La propuesta se descarta si menciona datos de candidatos/salarios o identifica
 un ticket concreto. Esta fase no ejecutó pruebas ni validación manual en
 navegador.
 
+### Memoria del agente de soporte — fase 5, confirmación y auditoría
+
+Las propuestas ahora se guardan en una tabla PostgreSQL dedicada, separada de
+Qdrant y de las trazas. Solo se permite una propuesta abierta global. La página
+ofrece acciones explícitas de aprobar, rechazar o editar; una consulta normal
+no se interpreta como aprobación y descarta la propuesta abierta con motivo
+auditable. Las propuestas caducan a los siete días. La aprobación y la edición
+requieren dos personas autenticadas distintas porque todavía no existe un
+registro de fuentes corporativas verificadas. Se auditan mensaje de origen,
+decisión, usuario y marcas de tiempo. PostgreSQL no disponible hace que el
+agente omita propuestas sin interrumpir la respuesta normal. La memoria activa,
+su uso en consultas y la política de limpieza/consolidación quedan pendientes
+de la fase siguiente. No se ejecutaron pruebas ni validación manual en
+navegador en esta fase.
+
 ### Soporte LangGraph — lecturas operativas (fase 2)
 
 Estado posterior (fase 3): el endpoint autenticado ya ejecuta el grafo con

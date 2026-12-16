@@ -61,7 +61,7 @@ def _proposal_is_allowed(question: str, proposal: MemoryProposal | None) -> bool
     candidate_text = f"{question}\n{proposal.content}\n{proposal.customer_name or ''}"
     if _FORBIDDEN_MEMORY_TEXT.search(candidate_text):
         return False
-    if _SINGLE_TICKET_REFERENCE.search(question):
+    if _SINGLE_TICKET_REFERENCE.search(candidate_text):
         return False
     return True
 
