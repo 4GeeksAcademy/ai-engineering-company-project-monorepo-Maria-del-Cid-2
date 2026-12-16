@@ -52,12 +52,15 @@ a los fragmentos recuperados. Mantiene las restricciones de no inventar datos
 ni usar conocimiento externo.
 `app.knowledge_base.query()` coordina recuperación y generación.
 
-### Endpoint de consulta — Fase 3
+### Endpoint de consulta — fase 3 y propuestas de memoria — fase 4
 
 El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
-`{"question": "..."}` y devuelve únicamente `{"answer": "..."}`. El router
-delegará la lógica en `app.knowledge_base.query()`; no expone fragmentos,
-payloads, puntuaciones ni resultados de Qdrant.
+`{"question": "..."}` y devuelve `answer` más `memory_proposal`. La propuesta
+es `null` cuando no hay un hecho estable que merezca recordarse; si existe,
+incluye tipo, contenido, motivo y, para una preferencia, el nombre de la empresa
+cliente. No expone fragmentos, payloads, puntuaciones ni resultados de Qdrant.
+En esta fase la propuesta solo se muestra: aún no se guarda ni se interpreta una
+respuesta posterior como aprobación.
 
 ### Herramientas de consulta del agente de soporte
 
@@ -103,12 +106,18 @@ son las credenciales usadas por el MCP para llamar a la API Nexova. La
 identidad interna acotada del servidor MCP se documenta en
 `mcps/incident-inventory-mcp/README.md`.
 
-El chat usa el mismo `POST /api/knowledge/query` y sigue recibiendo `answer`.
+El chat usa el mismo `POST /api/knowledge/query`, muestra `answer` y, cuando
+corresponde, pregunta «¿Quieres que recuerde esto para la próxima vez?» junto a
+la propuesta y su motivo. La interfaz todavía no ofrece confirmar, rechazar ni
+editar; ese flujo pertenece a la siguiente fase.
 El grafo de soporte decide con reglas locales en español: las preguntas de
 políticas van al RAG, el estado de un ticket al gestor de incidentes y el
 stock al inventario. Por ejemplo: «¿En qué estado está el ticket 42 y hay
 stock del SKU NX-1?». Sustituye el ID y el SKU por valores de tu entorno.
-Solo la parte documental se envía al generador. Si una lectura falla, el
+Solo la parte documental se envía al generador. Las correcciones de
+procedimiento, preferencias recurrentes y patrones repetibles se encaminan al
+RAG para generar respuesta y propuesta en la misma llamada; las consultas
+puntuales de tickets o inventario no producen propuesta. Si una lectura falla, el
 grafo indica qué no pudo verificar y continúa con las otras partes; no usa
 documentos para adivinar un estado o una cantidad. Si falta un identificador
 o hay varias coincidencias, solicita precisión: en el siguiente mensaje hay

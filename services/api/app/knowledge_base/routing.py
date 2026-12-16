@@ -17,6 +17,14 @@ class RequestPart:
 _TICKET = r"\b(?:tickets?|incidencias?|incidentes?)\b"
 _PRODUCT = r"\b(?:stock|existencias|inventario|unidades|disponibilidad|disponibles?|sku|productos?|quedan)\b"
 _POLICY = r"\b(?:pol[ií]ticas?|procedimientos?|protocolos?|manual|documentaci[oó]n|sla|normativa|c[oó]mo se (?:abre|crea|gestiona|consulta|calcula)|c[oó]mo (?:puedo |debo )?(?:abrir|crear|gestionar|consultar|calcular))\b"
+_MEMORY_SIGNAL = re.compile(
+    r"\b(?:en realidad|correcci[oó]n|corrijo|corrige|ha cambiado|cambi[oó]|cambio|"
+    r"actualizamos|se actualiz[oó]|desde este mes|a partir de|ya no|prefiere|"
+    r"prefieren|siempre (?:pide|prefiere|requiere|escalan|va|debe|deben)|"
+    r"suelen? (?:escalar|ir|preferir|pedir)|deben ir directos?|debe ir directo|"
+    r"nuevo criterio)\b",
+    re.IGNORECASE,
+)
 _ID = r"\s*(?:con\s+)?(?:(?:n[uú]mero|n[º°.]|id)\s*)?[:#-]?\s*([1-9]\d{0,17})(?![\w.-])"
 _JOIN = re.compile(
     rf"[;?\n]+\s*(?:y\s+)?|\s+(?:y|adem[aá]s de)\s+(?=(?:(?:consulta|comprueba|revisa|dime)\s+)?(?:(?:el|la|los|las|del|de la)\s+)?"
@@ -98,11 +106,25 @@ def plan_sources(question: str) -> list[RequestPart]:
     grouped.extend(pending)
     parts: list[RequestPart] = []
     for text in grouped:
-        part = _classify(text)
+        # Likely support corrections and recurring rules use RAG's generation
+        # call, which returns the answer and proposal together. A specific
+        # ticket lookup remains a live MCP read and cannot become a reusable
+        # memory candidate.
+        has_ticket_id = re.search(_TICKET + _ID, text, re.I) is not None
+        if _MEMORY_SIGNAL.search(text) and not has_ticket_id:
+            part = RequestPart("rag", text)
+        else:
+            part = _classify(text)
         if part not in parts:
             parts.append(part)
     if not parts or all(p.source == "rag" for p in parts):
         return [RequestPart("rag", question)]
     if len(parts) > 5:
         return [RequestPart("clarify", "Divide la consulta en un máximo de cinco preguntas.")]
+    rag_parts = [part for part in parts if part.source == "rag"]
+    if len(rag_parts) > 1:
+        first_rag_index = parts.index(rag_parts[0])
+        merged_rag = RequestPart("rag", "\n".join(part.text for part in rag_parts))
+        parts = [part for part in parts if part.source != "rag"]
+        parts.insert(first_rag_index, merged_rag)
     return parts

@@ -1,5 +1,17 @@
 # Progress â€” Nexova
 
+### Memoria del agente de soporte — fase 4, propuesta estructurada
+
+El generador documental devuelve ahora en una única llamada una respuesta y
+una propuesta de memoria opcional, validada con un esquema cerrado. El API
+incluye `memory_proposal` y el backoffice la muestra con la pregunta de
+confirmación; aún no hay clasificación de la respuesta ni escritura persistente.
+Las señales de corrección, preferencia recurrente o patrón repetible se envían
+por RAG; las consultas puntuales de tickets/inventario no proponen memoria.
+La propuesta se descarta si menciona datos de candidatos/salarios o identifica
+un ticket concreto. Esta fase no ejecutó pruebas ni validación manual en
+navegador.
+
 ### Soporte LangGraph — lecturas operativas (fase 2)
 
 Estado posterior (fase 3): el endpoint autenticado ya ejecuta el grafo con

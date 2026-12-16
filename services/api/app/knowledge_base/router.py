@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
-from app.knowledge_base.pipeline import aquery
+from app.knowledge_base.pipeline import aquery_with_proposal
 from app.knowledge_base.schemas import (
     KnowledgeQueryRequest,
     KnowledgeQueryResponse,
@@ -22,13 +22,16 @@ async def post_knowledge_query(
     current_user: User = Depends(get_current_user),
 ) -> KnowledgeQueryResponse:
     try:
-        answer = await aquery(payload.question, user_id=current_user.id)
+        response = await aquery_with_proposal(
+            payload.question,
+            user_id=current_user.id,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="The knowledge agent could not complete the request.",
         ) from exc
-    return KnowledgeQueryResponse(answer=answer)
+    return response
 
 
 @router.get("/traces")

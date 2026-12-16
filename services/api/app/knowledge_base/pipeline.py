@@ -16,6 +16,7 @@ from .generation import generate_answer
 from .retrieval import retrieve
 from .live_tools import lookup_inventory, lookup_ticket
 from .routing import RequestPart, plan_sources, ticket_fields
+from .schemas import KnowledgeQueryResponse, MemoryProposal
 from .tool_contracts import AmbiguousProduct, InventoryResult, LookupFailure, ProductById, ProductByName, ProductBySku, TicketLookup, TicketResult
 
 
@@ -67,6 +68,7 @@ class KnowledgeState(TypedDict, total=False):
     question: str
     context_chunks: list[KnowledgeChunk]
     answer: str
+    memory_proposal: MemoryProposal
     requests: list[RequestPart]
     parts: list[str]
     problem: str
@@ -89,14 +91,21 @@ def generate_response(state: KnowledgeState) -> KnowledgeState:
     _event("transition", source="retrieve_context", target="generate_response")
     _record_node_event("generate_response", "started")
     try:
-        answer = generate_answer(
+        generated = generate_answer(
             state["question"], state.get("context_chunks", [])
         )
     except Exception as exc:
         _record_node_event("generate_response", "failed", error_type=type(exc).__name__)
         raise
     _record_node_event("generate_response", "completed")
-    return {"answer": answer}
+    if isinstance(generated, str):
+        # Keep compatibility with callers and existing model adapters that
+        # still return only an answer.
+        return {"answer": generated}
+    result: KnowledgeState = {"answer": generated.answer}
+    if generated.memory_proposal is not None:
+        result["memory_proposal"] = generated.memory_proposal
+    return result
 
 
 def _build_rag_graph():
@@ -141,6 +150,10 @@ def _document_answer(state: KnowledgeState) -> KnowledgeState:
     return {
         **_success(state, result["answer"]),
         "context_chunks": [*state.get("context_chunks", []), *result.get("context_chunks", [])],
+        **(
+            {"memory_proposal": result["memory_proposal"]}
+            if result.get("memory_proposal") is not None else {}
+        ),
     }
 
 
@@ -237,6 +250,12 @@ def query(question: str, *, user_id: int | None = None) -> str:
 async def aquery(
     question: str, *, user_id: int | None = None,
 ) -> str:
+    return (await aquery_with_proposal(question, user_id=user_id)).answer
+
+
+async def aquery_with_proposal(
+    question: str, *, user_id: int | None = None,
+) -> KnowledgeQueryResponse:
     if not question.strip():
         raise ValueError("Question cannot be empty.")
 
@@ -254,7 +273,10 @@ async def aquery(
         succeeded = any(e["type"] == "source" and e.get("outcome") in {"ok", "found"} for e in events)
         outcome = ("partial" if succeeded else "recovered") if recovered else "success"
         _event("run", phase="completed", outcome=outcome)
-        return answer
+        return KnowledgeQueryResponse(
+            answer=answer,
+            memory_proposal=result.get("memory_proposal"),
+        )
     except (Exception, asyncio.CancelledError) as exc:
         _event("run", phase="failed", outcome="failed", error_type=type(exc).__name__)
         raise

@@ -9,14 +9,14 @@ const requestErrorFallback = "No se pudo completar la consulta.";
 
 export default function KnowledgePage() {
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<string | null>(null);
+  const [response, setResponse] = useState<Awaited<ReturnType<typeof queryKnowledge>> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setAnswer(null);
+    setResponse(null);
 
     const trimmedQuestion = question.trim();
     if (!trimmedQuestion) {
@@ -27,7 +27,7 @@ export default function KnowledgePage() {
     setLoading(true);
     try {
       const result = await queryKnowledge(trimmedQuestion);
-      setAnswer(result.answer);
+      setResponse(result);
     } catch (requestError) {
       setError(
         getUserFacingApiError(requestError, requestErrorFallback) ??
@@ -109,15 +109,36 @@ export default function KnowledgePage() {
         </p>
       )}
 
-      {answer !== null && (
+      {response !== null && (
         <section
           aria-live="polite"
           className="mt-6 rounded-2xl border border-brand-lightgray bg-brand-white p-5 shadow-sm sm:p-6"
         >
           <h2 className="text-lg font-bold">Respuesta</h2>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-brand-anthracite/80">
-            {answer}
+            {response.answer}
           </p>
+          {response.memory_proposal && (
+            <aside
+              aria-live="polite"
+              className="mt-5 rounded-xl border border-brand-orange/30 bg-brand-orange/5 p-4"
+            >
+              <h3 className="text-sm font-bold text-brand-anthracite">
+                ¿Quieres que recuerde esto para la próxima vez?
+              </h3>
+              {response.memory_proposal.customer_name && (
+                <p className="mt-2 text-sm font-semibold text-brand-anthracite">
+                  Cliente: {response.memory_proposal.customer_name}
+                </p>
+              )}
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-brand-anthracite/80">
+                {response.memory_proposal.content}
+              </p>
+              <p className="mt-2 text-xs text-brand-anthracite/60">
+                Motivo: {response.memory_proposal.reason}
+              </p>
+            </aside>
+          )}
         </section>
       )}
     </main>
