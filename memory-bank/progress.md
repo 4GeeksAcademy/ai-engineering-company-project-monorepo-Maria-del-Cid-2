@@ -1482,3 +1482,7 @@ La memoria activa tiene un límite de 200 entradas, con expulsión de las menos 
 El agente solicita `incidents:read`, `incidents:create`, `incidents:status` e `inventory:read`. Puede consultar y crear tickets y cambiar su estado; la API Incident Manager valida las transiciones. El token no incluye permisos de escritura para inventario. La configuracion del realm de desarrollo habilita los scopes de ticket para `nexova-support-agent`, y el grafo enruta las ordenes explicitas a las tools MCP existentes. Para crear un ticket, el chat pide titulo, descripcion, categoria, origen y sede si falta alguno. Las consultas de estado siguen usando `get_incident`.
 
 No se han ejecutado pruebas ni se ha actualizado un realm Keycloak en ejecucion. El entorno desplegado debe aplicar los scopes opcionales al cliente y reiniciar el backend para emitir un token nuevo; el servicio MCP debe conservar configurada su cuenta interna `mcp_incident_writer`.
+
+## Documentacion final de memoria del agente — fase 7
+
+Se creó `docs/aprendiendo/aprendiendo-memoria-automejora-agente.md` con una explicación accesible de las siete fases, las reglas empresariales de memoria, la arquitectura PostgreSQL separada de RAG, las decisiones y auditoría explícitas, la confirmación por dos personas, la consolidación y caducidad, y la ampliación de herramientas MCP para tickets. Incluye recorridos ilustrativos de aprobación, rechazo, edición y descarte ambiguo; se etiquetan como ejemplos y no como pruebas reales. No se ejecutaron pruebas en esta fase de documentación.
