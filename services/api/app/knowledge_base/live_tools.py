@@ -1,4 +1,4 @@
-"""Read-only support lookups through the authenticated Nexova MCP server."""
+"""Support ticket and inventory tools through the authenticated Nexova MCP server."""
 
 from __future__ import annotations
 
@@ -25,13 +25,15 @@ from .tool_contracts import (
     ProductByName,
     ProductBySku,
     TicketFound,
+    TicketCreate,
     TicketLookup,
     TicketResult,
+    TicketStatusChange,
 )
 
 logger = logging.getLogger(__name__)
 MCP_SERVER_NAME = "nexova_support"
-MCP_READ_SCOPES = "incidents:read inventory:read"
+MCP_AGENT_SCOPES = "incidents:read incidents:create incidents:status inventory:read"
 TOKEN_REQUEST_TIMEOUT_SECONDS = 3.0
 DEFAULT_MCP_TIMEOUT_SECONDS = 30.0
 DEFAULT_MCP_DISCOVERY_TIMEOUT_SECONDS = 30.0
@@ -116,7 +118,7 @@ async def _get_agent_token() -> str:
                             "grant_type": "client_credentials",
                             "client_id": client_id,
                             "client_secret": client_secret,
-                            "scope": MCP_READ_SCOPES,
+                            "scope": MCP_AGENT_SCOPES,
                         },
                     )
         except (TimeoutError, httpx.TimeoutException) as exc:
@@ -192,6 +194,10 @@ def _error_outcome(error: BaseException) -> str:
     message = str(error).upper()
     if "NOT_FOUND" in message or "404" in message:
         return "not_found"
+    if "INVALID_STATUS_TRANSITION" in message:
+        return "invalid_transition"
+    if "INVALID_ARGUMENTS" in message or "422" in message:
+        return "invalid_arguments"
     if any(marker in message for marker in ("401", "403", "UNAUTHORIZED", "INSUFFICIENT_SCOPE")):
         return "access_denied"
     return "unavailable"
@@ -232,7 +238,7 @@ def _structured_payload(value: Any) -> object:
     raise _MCPCallError("invalid_response")
 
 
-async def _invoke_read_tool(name: str, arguments: dict[str, object]) -> object:
+async def _invoke_mcp_tool(name: str, arguments: dict[str, object]) -> object:
     server_url = _setting("SUPPORT_MCP_URL")
     if not server_url or not _is_https_or_local(server_url):
         raise _MCPCallError("unavailable")
@@ -257,7 +263,7 @@ async def _invoke_read_tool(name: str, arguments: dict[str, object]) -> object:
 
 async def _lookup(name: str, arguments: dict[str, object]) -> object | LookupFailure:
     try:
-        result = await _invoke_read_tool(name, arguments)
+        result = await _invoke_mcp_tool(name, arguments)
     except _MCPCallError as exc:
         logger.info("support_mcp_lookup tool=%s outcome=%s", name, exc.outcome)
         return LookupFailure(outcome=exc.outcome)
@@ -287,6 +293,46 @@ async def lookup_ticket(request: TicketLookup) -> TicketResult:
     except (ValidationError, TypeError, ValueError):
         logger.info("support_mcp_lookup tool=get_incident outcome=invalid_response")
         return LookupFailure(outcome="invalid_response")
+
+
+async def _write_ticket(name: str, arguments: dict[str, object], expected_id: int | None = None) -> TicketResult:
+    try:
+        payload = await _invoke_mcp_tool(name, arguments)
+    except _MCPCallError as exc:
+        logger.info("support_mcp_write tool=%s outcome=%s", name, exc.outcome)
+        return LookupFailure(outcome=exc.outcome)
+    try:
+        incident = Incident.model_validate(payload, strict=False)
+        if expected_id is not None and incident.id != expected_id:
+            raise ValueError("The MCP tool returned a different incident ID")
+        logger.info("support_mcp_write tool=%s outcome=success", name)
+        return TicketFound(
+            incident_id=incident.id,
+            status=incident.status,
+            title=incident.title,
+            description=incident.description,
+            origin=incident.origin,
+            category=incident.category,
+            created_at=incident.created_at,
+            updated_at=incident.updated_at,
+        )
+    except (ValidationError, TypeError, ValueError):
+        logger.info("support_mcp_write tool=%s outcome=invalid_response", name)
+        return LookupFailure(outcome="invalid_response")
+
+
+async def create_ticket(request: TicketCreate) -> TicketResult:
+    """Create one ticket after the local router has identified an explicit request."""
+    return await _write_ticket("create_incident", request.model_dump())
+
+
+async def update_ticket_status(request: TicketStatusChange) -> TicketResult:
+    """Change only the requested ticket status; the Incident Manager validates transitions."""
+    return await _write_ticket(
+        "update_incident_status",
+        {"incident_id": request.incident_id, "status": request.status},
+        expected_id=request.incident_id,
+    )
 
 
 async def lookup_inventory(request: InventoryLookup) -> InventoryResult:

@@ -74,11 +74,7 @@ de lectura y escritura guardados en `.env.mcp.test.local`. Ese fichero está
 ignorado por Git. Al terminar la validación, detén el contenedor; eliminar el
 volumen borra el fixture y obliga a generarlo de nuevo.
 
-El cliente del agente solo tiene scopes opcionales de lectura. El cliente de
-Playground tiene scopes de lectura y escritura de tickets para las pruebas. El
-tercer cliente firma un token con audiencia distinta para comprobar que MCP lo
-rechaza. Todos están separados; no se usa el token de Keycloak para llamar a la
-API Nexova.
+El cliente del agente puede solicitar lectura de tickets, creacion y cambio de estado de tickets, ademas de lectura de inventario. El cliente de Playground conserva scopes de lectura y escritura de tickets para pruebas. El tercer cliente firma un token con audiencia distinta para comprobar que MCP lo rechaza. Todos estan separados; no se usa el token de Keycloak para llamar a la API Nexova.
 
 El Playground web permite añadir un header Bearer. Para probarlo, obtener un
 token de `mcp-playground-test` desde
@@ -101,7 +97,7 @@ filtra por los scopes presentes en cada token.
 
 | Cliente local | Audience | Scopes solicitables | Tools visibles e invocables |
 | --- | --- | --- | --- |
-| `nexova-support-agent` | `nexova-support-mcp` | `incidents:read`, `inventory:read` | `get_incident`, `get_inventory_stock` |
+| `nexova-support-agent` | `nexova-support-mcp` | `incidents:read`, `inventory:read`, `incidents:create`, `incidents:status` | `get_incident`, `get_inventory_stock`, `create_incident`, `update_incident_status` |
 | `mcp-playground-test` | `nexova-support-mcp` | Los cuatro scopes de la tabla de tools | Las cuatro tools; escritura solo para pruebas aisladas |
 | `mcp-wrong-audience-test` | `nexova-other-api` | `incidents:read` | Ninguna: MCP rechaza el token con HTTP 401 antes de listar o invocar |
 
@@ -111,11 +107,12 @@ el cliente intente invocar directamente una tool oculta. La audiencia inválida
 se rechaza en la autenticación HTTP, antes de llegar a esa política por tool.
 
 Registrar clientes distintos para MCP Playground y para el agente. Ambos han
-de solicitar audience `MCP_AUDIENCE`; conceder al cliente del agente solo los
-scopes `incidents:read` e `inventory:read`. Asignar `incidents:create` y
-`incidents:status` únicamente a clientes aprobados para escrituras. La
-integración concreta debe emitir dichos scopes en la claim JWT `scope` y la
-audiencia configurada en `aud`. No activar escritura de inventario.
+de solicitar audience MCP_AUDIENCE; el cliente del agente recibe
+incidents:read, incidents:create, incidents:status e inventory:read.
+Los dos scopes de escritura solo autorizan operaciones sobre tickets; el
+agente no solicita ningun scope de escritura de inventario. La integracion
+concreta debe emitir dichos scopes en la claim JWT scope y la audiencia
+configurada en `aud`.
 
 Las personas usuarias siguen entrando al agente desde el backoffice Nexova.
 No necesitan un cliente MCP ni una cuenta de Keycloak individual para esa

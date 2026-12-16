@@ -5,7 +5,12 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.incidents.manager_models import IncidentCategory, IncidentOrigin, IncidentStatus
+from app.incidents.manager_models import (
+    IncidentCategory,
+    IncidentCreate,
+    IncidentOrigin,
+    IncidentStatus,
+)
 
 
 class ToolContract(BaseModel):
@@ -18,6 +23,15 @@ NonBlank = Annotated[str, Field(min_length=1)]
 
 class TicketLookup(ToolContract):
     incident_id: PositiveId
+
+
+class TicketCreate(IncidentCreate):
+    """Validated fields for an explicitly requested Incident Manager ticket."""
+
+
+class TicketStatusChange(ToolContract):
+    incident_id: PositiveId
+    status: IncidentStatus
 
 
 class ProductById(ToolContract):
@@ -64,7 +78,10 @@ class AmbiguousProduct(ToolContract):
 
 
 class LookupFailure(ToolContract):
-    outcome: Literal["not_found", "access_denied", "timeout", "unavailable", "invalid_response"]
+    outcome: Literal[
+        "not_found", "access_denied", "timeout", "unavailable", "invalid_response",
+        "invalid_arguments", "invalid_transition",
+    ]
 
 
 TicketResult = TicketFound | LookupFailure

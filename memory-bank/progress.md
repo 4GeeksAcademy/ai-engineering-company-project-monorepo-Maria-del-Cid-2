@@ -1,5 +1,32 @@
 # Progress â€” Nexova
 
+### Memoria del agente de soporte — fase 4, propuesta estructurada
+
+El generador documental devuelve ahora en una única llamada una respuesta y
+una propuesta de memoria opcional, validada con un esquema cerrado. El API
+incluye `memory_proposal` y el backoffice la muestra con la pregunta de
+confirmación; aún no hay clasificación de la respuesta ni escritura persistente.
+Las señales de corrección, preferencia recurrente o patrón repetible se envían
+por RAG; las consultas puntuales de tickets/inventario no proponen memoria.
+La propuesta se descarta si menciona datos de candidatos/salarios o identifica
+un ticket concreto. Esta fase no ejecutó pruebas ni validación manual en
+navegador.
+
+### Memoria del agente de soporte — fase 5, confirmación y auditoría
+
+Las propuestas ahora se guardan en una tabla PostgreSQL dedicada, separada de
+Qdrant y de las trazas. Solo se permite una propuesta abierta global. La página
+ofrece acciones explícitas de aprobar, rechazar o editar; una consulta normal
+no se interpreta como aprobación y descarta la propuesta abierta con motivo
+auditable. Las propuestas caducan a los siete días. La aprobación y la edición
+requieren dos personas autenticadas distintas porque todavía no existe un
+registro de fuentes corporativas verificadas. Se auditan mensaje de origen,
+decisión, usuario y marcas de tiempo. PostgreSQL no disponible hace que el
+agente omita propuestas sin interrumpir la respuesta normal. La memoria activa,
+su uso en consultas y la política de limpieza/consolidación quedan pendientes
+de la fase siguiente. No se ejecutaron pruebas ni validación manual en
+navegador en esta fase.
+
 ### Soporte LangGraph — lecturas operativas (fase 2)
 
 Estado posterior (fase 3): el endpoint autenticado ya ejecuta el grafo con
@@ -1443,3 +1470,47 @@ La variable local `MCP_KEYCLOAK_AGENT_CLIENT_SECRET` está disponible para Compo
 ### Último intento de MCP Playground público — 2026-12-14
 
 El comprobador `scripts/check_mcp_playground_gate.ps1` usó la URL pública reenviada de Codespaces. La inspección anónima de la API de MCP Playground devolvió HTTP 402 y el proceso se detuvo antes de pedir/transmitir tokens, listar o invocar tools. No hubo escrituras ni cambios en los datos aislados. La validación formal de los flujos públicos y del rechazo de escritura de inventario sigue pendiente. La respuesta prueba que el endpoint de Playground no permitió iniciar la inspección en este intento; no demuestra un fallo del servidor MCP.
+
+## Memoria y autoevaluación del agente de soporte — fase 6
+
+La memoria activa de soporte se guarda en `public.agent_memory_items`, una tabla PostgreSQL separada de las colecciones Qdrant de conocimiento. El mismo agente consulta hasta cinco recuerdos pertinentes junto al contexto RAG. Solo consolida una propuesta tras la aprobación inicial y la confirmación de otra persona autenticada. Las ediciones pueden sustituir un recuerdo y se deduplican por contenido normalizado.
+
+La memoria activa tiene un límite de 200 entradas, con expulsión de las menos usadas; las correcciones de procedimiento caducan en 180 días y las preferencias/patrones en 90 días. La auditoría de propuestas y decisiones permanece conservada. Se añadió al frontend la indicación cuando una propuesta actualiza una memoria existente y se documentaron la separación, las reglas de consolidación y la defensa ante instrucciones maliciosas dentro del texto recuperado. No se ejecutaron pruebas en esta fase.
+
+## Herramientas de escritura del agente MCP
+
+El agente solicita `incidents:read`, `incidents:create`, `incidents:status` e `inventory:read`. Puede consultar y crear tickets y cambiar su estado; la API Incident Manager valida las transiciones. El token no incluye permisos de escritura para inventario. La configuracion del realm de desarrollo habilita los scopes de ticket para `nexova-support-agent`, y el grafo enruta las ordenes explicitas a las tools MCP existentes. Para crear un ticket, el chat pide titulo, descripcion, categoria, origen y sede si falta alguno. Las consultas de estado siguen usando `get_incident`.
+
+No se han ejecutado pruebas ni se ha actualizado un realm Keycloak en ejecucion. El entorno desplegado debe aplicar los scopes opcionales al cliente y reiniciar el backend para emitir un token nuevo; el servicio MCP debe conservar configurada su cuenta interna `mcp_incident_writer`.
+
+## Documentacion final de memoria del agente — fase 7
+
+Se creó `docs/aprendiendo/aprendiendo-memoria-automejora-agente.md` con una explicación accesible de las siete fases, las reglas empresariales de memoria, la arquitectura PostgreSQL separada de RAG, las decisiones y auditoría explícitas, la confirmación por dos personas, la consolidación y caducidad, y la ampliación de herramientas MCP para tickets. Incluye recorridos ilustrativos de aprobación, rechazo, edición y descarte ambiguo; se etiquetan como ejemplos y no como pruebas reales. No se ejecutaron pruebas en esta fase de documentación.
+
+## Revisión de requisitos de memoria — acción 1
+
+Se completó la primera mejora pendiente: la guía ahora documenta tres casos memorables del briefing de Nexova (corrección de SLA, preferencia de comunicación de empresa cliente y regla de escalación para contrato premium), junto con los tres casos que no deben generar propuesta. No se modificó la lógica ni se ejecutaron pruebas; las acciones siguientes quedan pendientes de aprobación.
+
+## Revisión de requisitos de memoria — acción 2
+
+Se ejecutaron dos ciclos del repositorio contra el servicio PostgreSQL temporal `postgres-integration`, con base `test_job_runner` y datos `tmpfs`: aprobación inicial, confirmación con otro ID sintético, registro de auditoría, consolidación y recuperación del recuerdo; y rechazo explícito, registro de auditoría y cero recuerdos activos para esa propuesta. La evidencia sanitizada está en `docs/aprendiendo/evidencia-ciclos-memoria.json`. No se ejercitaron la UI ni la autenticación HTTP; la evidencia delimita este alcance. El contenedor temporal se retirará al terminar esta acción.
+
+## Revisión de requisitos de memoria — acción 3
+
+Se añadió `services/api/tests/test_agent_memory_repository.py` con pruebas de integración que exigen otra persona para confirmar, comprueban la escritura y lectura del recuerdo aprobado, el rechazo sin escritura activa, la existencia de una sola propuesta abierta, el descarte por ambigüedad y la consolidación de contenido editado. La suite solo acepta la base local aislada `test_job_runner` y omite la ejecución si no se configura expresamente `AGENT_MEMORY_TEST_DATABASE_URL`. Las cuatro pruebas pasaron contra el servicio temporal; se detuvo al terminar. El comando reproducible está documentado en `services/api/README.md`.
+
+## Revisión de requisitos de memoria — acción 4
+
+Se concretó y aplicó la política de propuestas sin respuesta: duran siete días desde su creación; al consultar el estado una vez vencidas, se registran como `expired`, dejan de aparecer y nunca activan memoria. Un mensaje normal que cambia de tema las cierra como `discarded_ambiguous` y después continúa con la consulta. También se corrigió el caso de una propuesta que ya esperaba segunda confirmación: quien hizo la primera aprobación puede cambiar de tema y provocar el descarte, sin que eso cuente como una segunda decisión. Se documentó la política en la guía de aprendizaje y el README del backend. Pasaron siete pruebas contra PostgreSQL temporal y una prueba de continuación de ruta; el servicio temporal se detuvo.
+
+## Revisión de requisitos de memoria — acción 5
+
+Se reforzó el filtro determinista antes de crear propuestas y también al validar ediciones. Normaliza acentos y examina el mensaje de origen, el contenido, el motivo y el cliente. Bloquea CV/notas de entrevista, evaluaciones, identificadores o datos personales vinculados a candidatos, nombres vinculados explícitamente a selección, salarios de candidatos y salarios asociados a negociaciones activas; conserva el bloqueo de correcciones sobre un ticket individual. Si detecta contenido prohibido, puede responder la consulta pero no registra la propuesta. La guía y el README explican el alcance y la limitación de que las reglas de texto no detectan con certeza datos ocultos u ofuscados. Pasaron cinco pruebas unitarias, incluida la supresión de una propuesta prohibida sin perder la respuesta.
+
+## Revisión de requisitos de memoria — acción 6
+
+Se acotó la auditoría a 180 días: los rechazos, descartes y vencimientos cuentan el plazo desde que se resuelven; una auditoría que respalda un recuerdo aprobado se conserva mientras ese recuerdo siga activo y durante 180 días desde que deja de estarlo. `MemoryProposalRepository` marca el inicio del plazo, y la limpieza se ejecuta al leer recuerdos o consultar, crear y resolver propuestas. Antes de borrar, comprueba que no quede un recuerdo activo con ese `source_proposal_id`. El README del backend y la guía de aprendizaje documentan la política y que la limpieza es oportunista: si no hay interacciones, se ejecutará en la siguiente.
+
+## Revisión final de memoria — pruebas de retención y privacidad
+
+La limpieza de auditoría elimina primero recuerdos caducados aunque no se hayan consultado, inicia el plazo de auditoría en la fecha de caducidad y conserva el rastro activo hasta 180 días después. Se añadieron pruebas para verificar la retención de rechazos y de aprobaciones mientras el recuerdo está activo y tras su caducidad. El filtro de privacidad ahora detecta nombres asociados a candidaturas sin exigir mayúsculas y rechaza correos e identificadores directos incluso sin etiqueta de candidato; se agregaron casos unitarios. Las dos suites de memoria pasaron contra PostgreSQL de integración temporal: 15 pruebas aprobadas. El filtro sigue siendo determinista y no cubre cualquier paráfrasis u ofuscación; la guía documenta ese límite y el comportamiento conservador.

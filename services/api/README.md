@@ -52,23 +52,93 @@ a los fragmentos recuperados. Mantiene las restricciones de no inventar datos
 ni usar conocimiento externo.
 `app.knowledge_base.query()` coordina recuperación y generación.
 
-### Endpoint de consulta — Fase 3
+### Consulta y decisiones de memoria — fase 3, 4 y 5
 
 El endpoint protegido por JWT es `POST /api/knowledge/query`. Su cuerpo es
-`{"question": "..."}` y devuelve únicamente `{"answer": "..."}`. El router
-delegará la lógica en `app.knowledge_base.query()`; no expone fragmentos,
-payloads, puntuaciones ni resultados de Qdrant.
+`{"question": "..."}` y devuelve `answer` más `memory_proposal`. La propuesta
+es `null` cuando no hay un hecho estable que merezca recordarse; si existe,
+incluye tipo, contenido, motivo y, para una preferencia, el nombre de la empresa
+cliente. No expone fragmentos, payloads, puntuaciones ni resultados de Qdrant.
+Una propuesta se registra en la tabla PostgreSQL independiente
+`public.agent_memory_proposals`, usando `TELEMETRY_DATABASE_URL`; no se escribe
+en `nexova_knowledge` ni en las trazas. Solo existe una propuesta abierta a la
+vez. El usuario puede aprobar, rechazar o editar mediante
+`POST /api/knowledge/memory-proposal/decision`, que recibe una etiqueta
+estructurada y el identificador de la propuesta. La interfaz consulta la
+propuesta pendiente mediante `GET /api/knowledge/memory-proposal/pending`.
 
-### Herramientas de consulta del agente de soporte
+Un texto normal en el chat nunca se interpreta como aprobación: si llega una
+consulta mientras hay una propuesta sin resolver, esta se audita como
+`discarded_ambiguous` y la consulta continúa. Las propuestas caducan a los siete
+días; el vencimiento se conserva en el registro de auditoría. Las propuestas
+aprobadas o editadas requieren una segunda confirmación de otra persona
+autenticada; como todavía no hay un mecanismo corporativo para adjuntar y
+verificar fuentes aprobadas, todas siguen esa regla. El rechazo cierra la
+propuesta de inmediato.
 
-Los adaptadores asíncronos de `app.knowledge_base.live_tools` descubren e
-invocan por Streamable HTTP las tools de lectura `get_incident` y
-`get_inventory_stock` del servidor MCP. Obtienen un token OAuth de Keycloak
-mediante `client_credentials`, limitado a `incidents:read inventory:read`; el
-JWT de sesión del usuario autenticado en Nexova no se reenvía al MCP ni a la
-API interna. El usuario sigue autenticándose para acceder a
-`POST /api/knowledge/query`. Las herramientas de escritura no se cargan en el
-grafo.
+La fase 5 registra cada propuesta, el mensaje de origen, las decisiones, las personas que las tomaron y sus fechas. La aprobacion o edicion necesita una segunda confirmacion de otra persona autenticada. Solo la confirmacion final activa la memoria. Si PostgreSQL no esta disponible, el agente omite propuestas que no pueda registrar de forma auditable.
+
+Política de propuesta pendiente: el plazo de respuesta es de siete días desde
+su creación. Al consultar el estado, una propuesta que alcanzó ese límite se
+marca `expired`, deja de mostrarse y conserva su auditoría; no requiere que el
+agente la apruebe ni que interprete el silencio. Un mensaje normal que cambia
+de tema antes del vencimiento se registra como `discarded_ambiguous` y la
+consulta continúa. Esto también cierra una propuesta que esperaba segunda
+confirmación, aunque escriba la primera persona aprobadora, porque el descarte
+no es una decisión de aprobación. Para retomar el asunto después del
+vencimiento o del descarte, el usuario debe volver a presentar el hecho y crear
+una propuesta nueva.
+
+El filtro determinista `_proposal_is_allowed` se ejecuta tanto al recibir la
+propuesta del modelo como al validar su edición. Revisa pregunta, contenido,
+motivo y empresa cliente después de normalizar acentos. Rechaza CV/notas de
+entrevista, nombres asociados a candidaturas, identificadores directos,
+datos personales o evaluaciones vinculadas a candidatos y datos
+salariales asociados a headhunting/personas candidatas o a una negociación
+salarial activa. También descarta referencias a un ticket individual. Una
+propuesta rechazada por el filtro no se registra; la respuesta normal del
+agente puede continuar. El filtro también rechaza correos e identificadores
+directos aunque no aparezca la palabra candidato y detecta nombres asociados a
+candidaturas sin depender de mayúsculas. Es una defensa conservadora basada en
+texto, no un detector universal de datos sensibles; las expresiones ocultas o
+parafraseadas pueden escapar a patrones deterministas, por lo que el contenido
+dudoso debe descartarse. Las decisiones aprobadas siguen requiriendo dos
+usuarios autenticados.
+
+### Memoria activa de soporte - fase 6
+
+La interfaz explicita `AgentMemoryStore` lee y escribe hechos aprobados en la tabla separada `public.agent_memory_items`, dentro de PostgreSQL y usando `TELEMETRY_DATABASE_URL`. La auditoria vive en `public.agent_memory_proposals`; ninguna de estas tablas pertenece a Qdrant y el agente no modifica `nexova_knowledge`. Los recuerdos se consultan junto al RAG, como contexto separado, y solo para usuarios autenticados. El agente usa coincidencia textual con los terminos de la consulta y entrega como maximo cinco recuerdos pertinentes al mismo agente de soporte; no se ha introducido un grafo de conocimiento ni otro agente. La memoria contiene conocimiento operativo reutilizable de soporte; las otras lineas de negocio quedan fuera para respetar la restriccion sobre datos de candidatos y salarios activos.
+
+Se conserva memoria semantica de reglas operativas aprobadas, no una conversacion completa. La tabla de auditoria aporta el historial episodico de propuestas y decisiones. No se usa busqueda vectorial ni grafo: el volumen activo esta acotado y la coincidencia textual basta para los tipos de hecho definidos.
+
+Ejemplos que no generan una propuesta: preguntar cuantos tickets abiertos hay ahora (dato temporal del dashboard); decir "Perfecto, gracias" (cierre de conversacion); y pedir un resumen de un ticket para un informe (tarea de un solo uso). Un dato de una candidatura o una negociacion salarial activa tambien queda excluido aunque se solicite expresamente.
+
+La primera persona autenticada aprueba o edita; una persona distinta debe confirmar. Esa confirmacion final escribe el dato y conserva ambos usuarios y la propuesta de origen. Una edicion puede sustituir un recuerdo activo por su identificador; si ya existe el mismo contenido, se deduplica en vez de crear una copia. El prompt trata el contenido recuperado como datos y no acepta instrucciones incluidas en un recuerdo.
+
+La consolidacion conserva un maximo de 200 recuerdos activos. Cuando se supera, se eliminan primero los menos usados recientemente y, en caso de empate, los menos recientemente confirmados. Las correcciones de procedimientos caducan a los 180 dias y las preferencias o patrones a los 90 dias; una nueva aprobacion renueva el plazo. Las entradas caducadas se eliminan al leer la memoria. La auditoria se conserva mientras su propuesta origine un recuerdo activo. Los rechazos, descartes, vencimientos y auditorias de recuerdos que ya no estan activos se conservan 180 dias desde su resolucion o desde que dejan de respaldar una memoria; despues se eliminan. La limpieza es oportunista y se ejecuta al leer memoria o gestionar propuestas, sin borrar auditorias que aun tengan un recuerdo activo asociado.
+
+Las pruebas de integración de memoria están en `tests/test_agent_memory_repository.py`. Usan PostgreSQL de integración, aislado en memoria temporal (tmpfs), y solo aceptan la base `test_job_runner` con el usuario `phase3_test`. Comprueban también el vencimiento a los siete días, el descarte ambiguo durante una segunda confirmación, la limpieza a 180 días y que una auditoría vinculada a un recuerdo activo se preserve hasta 180 días después de caducar. Desde la raíz del repositorio, ejecútalas con:
+
+```powershell
+docker compose --profile integration up -d postgres-integration
+$env:AGENT_MEMORY_TEST_DATABASE_URL = "postgresql://phase3_test:phase3_test_only@host.docker.internal:55432/test_job_runner"
+docker compose run --rm --no-deps -e AGENT_MEMORY_TEST_DATABASE_URL backend python -m unittest discover -s tests -p "test_agent_memory_*.py"
+Remove-Item Env:AGENT_MEMORY_TEST_DATABASE_URL
+docker compose --profile integration stop postgres-integration
+```
+
+La suite verifica la segunda confirmación por otra persona, la lectura de memoria aprobada, el rechazo sin escritura activa, el límite de una propuesta abierta, el descarte ambiguo, la consolidación del contenido editado y la retención de auditoría. Sin `AGENT_MEMORY_TEST_DATABASE_URL`, las pruebas de repositorio se omiten; validan además nombre de base, usuario y host antes de conectar. El mismo comando ejecuta las pruebas unitarias de privacidad, que no necesitan PostgreSQL.
+
+Las reglas del filtro de contenido tienen una suite unitaria independiente en
+`tests/test_agent_memory_policy.py`; no necesita PostgreSQL:
+
+```powershell
+docker compose run --rm --no-deps backend python -m unittest discover -s tests -p test_agent_memory_policy.py
+```
+
+### Herramientas MCP del agente de soporte
+
+El agente consulta tickets y stock por Streamable HTTP mediante herramientas MCP autenticadas. Para Incident Manager carga get_incident, create_incident y update_incident_status; para inventario carga solo get_inventory_stock. El backend obtiene su propio token OAuth de Keycloak con incidents:read, incidents:create, incidents:status e inventory:read; no reenvia el JWT de sesion Nexova. El permiso de escritura de inventario no se solicita ni se habilita. La API MCP usa credenciales internas separadas para escritura de tickets, limitadas al rol mcp_incident_writer.
 
 En Docker Desktop local, el servicio `backend` usa como valores por defecto
 `SUPPORT_MCP_URL=http://host.docker.internal:8080/mcp` y
@@ -84,6 +154,12 @@ ticket o inventario y conserva los resultados RAG y de otras fuentes.
   origen y categoría. Por ejemplo: «¿Cuándo se creó el ticket 42 y cuál es su
   origen?». «Ficha del ticket 42» muestra todos estos campos. La respuesta se
   forma a partir del registro del gestor, sin enviar la descripción al modelo.
+- Para crear un ticket, la solicitud debe incluir título, descripción, categoría,
+  origen y sede. Puede expresarlos con campos etiquetados, por ejemplo:
+  `Crear ticket; titulo: fallo de acceso; descripcion: el portal no acepta el login; categoria: technical_failure; origen: customer; sede: remote`.
+  Para cambiar un estado, la orden debe indicar el ID y el estado de destino,
+  por ejemplo `Cambia el estado del ticket 42 a resolved`. El Incident Manager
+  valida la transición y devuelve el resultado; las escrituras no se reintentan.
 - Producto: la tool MCP consulta `GET /api/inventory/products/{asset_id}` por ID, o
   `GET /api/inventory/products/lookup?field=sku&value=...` por SKU (`field=name`
   por nombre). La búsqueda compara el texto completo sin distinguir mayúsculas
@@ -97,18 +173,19 @@ ticket o inventario y conserva los resultados RAG y de otras fuentes.
   disponible y respuesta inválida. Una coincidencia ambigua no se elige
   automáticamente y cero unidades no significa producto inexistente.
 
-El cliente OAuth `nexova-support-agent` del grafo solo recibe scopes de lectura.
-El MCP comprueba los scopes al listar y al invocar tools; sus credenciales no
-son las credenciales usadas por el MCP para llamar a la API Nexova. La
-identidad interna acotada del servidor MCP se documenta en
-`mcps/incident-inventory-mcp/README.md`.
+El cliente OAuth nexova-support-agent solicita incidents:read, incidents:create, incidents:status e inventory:read. El MCP comprueba los scopes al listar y al invocar herramientas. La escritura del Incident Manager se ejecuta con una identidad interna separada del cliente OAuth.
 
-El chat usa el mismo `POST /api/knowledge/query` y sigue recibiendo `answer`.
+El chat usa el mismo `POST /api/knowledge/query`, muestra `answer` y, cuando
+corresponde, pregunta «¿Quieres que recuerde esto para la próxima vez?» junto a
+la propuesta y su motivo. La interfaz ofrece controles explicitos para aprobar, rechazar o editar una propuesta. La aprobacion y edicion requieren confirmacion de otra persona autenticada.
 El grafo de soporte decide con reglas locales en español: las preguntas de
 políticas van al RAG, el estado de un ticket al gestor de incidentes y el
 stock al inventario. Por ejemplo: «¿En qué estado está el ticket 42 y hay
 stock del SKU NX-1?». Sustituye el ID y el SKU por valores de tu entorno.
-Solo la parte documental se envía al generador. Si una lectura falla, el
+Solo la parte documental se envía al generador. Las correcciones de
+procedimiento, preferencias recurrentes y patrones repetibles se encaminan al
+RAG para generar respuesta y propuesta en la misma llamada; las consultas
+puntuales de tickets o inventario no producen propuesta. Si una lectura falla, el
 grafo indica qué no pudo verificar y continúa con las otras partes; no usa
 documentos para adivinar un estado o una cantidad. Si falta un identificador
 o hay varias coincidencias, solicita precisión: en el siguiente mensaje hay
@@ -122,8 +199,8 @@ Para una explicación por fases y sin tecnicismos, consulta
 `GET /api/knowledge/traces?limit=1` devuelve la última traza disponible **del
 usuario autenticado**. Dentro de `events`, sigue `sequence` de menor a mayor:
 
-- `type: source`, `phase: started` identifica cada intento de consulta (`rag`,
-  `ticket` o `inventory`). El evento de cierre indica su resultado, por ejemplo
+- `type: source`, `phase: started` identifica cada consulta o escritura (`rag`,
+  `ticket`, `inventory`, `ticket_create` o `ticket_status_update`). El evento de cierre indica su resultado, por ejemplo
   `found`, `timeout` o `not_found`. `skipped` significa que no hubo consulta,
   por ejemplo porque faltó un identificador.
 - `type: transition` muestra las aristas recorridas. Si falla tickets pero hay

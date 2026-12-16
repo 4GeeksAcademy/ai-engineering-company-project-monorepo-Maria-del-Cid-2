@@ -1,0 +1,28 @@
+{
+  "evidence_type": "isolated_memory_repository_cycles",
+  "environment": "temporary postgres-integration service; PostgreSQL 16; tmpfs data directory; test_job_runner database",
+  "run_at_utc": "2026-12-16T13:27:43.389401+00:00",
+  "source_data": "synthetic test examples only; no production or personal data",
+  "approval_cycle": {
+    "proposal_created": true,
+    "first_decision": "awaiting_second_confirmation",
+    "second_decision": "approved",
+    "different_synthetic_actor_ids": true,
+    "http_authentication_exercised": false,
+    "audit_has_proposal_and_both_decision_timestamps": true,
+    "active_memory_written": true,
+    "relevant_memory_retrieved_from_store_after_approval": true,
+    "proposal_id": "ec7bf6b2-e356-4c7d-8fc0-a57a9da21150",
+    "actors": "redacted; synthetic IDs were used"
+  },
+  "rejection_cycle": {
+    "proposal_created": true,
+    "decision": "rejected",
+    "audit_has_proposal_and_resolution_timestamps": true,
+    "active_memory_written": false,
+    "http_authentication_exercised": false,
+    "proposal_id": "51803abb-e7a0-4283-9d87-a36df43e6c08",
+    "actors": "redacted; synthetic IDs were used"
+  },
+  "scope_limit": "Repository-level PostgreSQL cycles only; no chat UI, HTTP authentication, model call, or production database was exercised."
+}
