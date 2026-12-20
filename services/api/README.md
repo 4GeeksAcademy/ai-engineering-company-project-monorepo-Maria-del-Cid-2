@@ -138,6 +138,8 @@ docker compose run --rm --no-deps backend python -m unittest discover -s tests -
 
 ### Herramientas MCP del agente de soporte
 
+Para ejecutar y diagnosticar de extremo a extremo el backoffice con Keycloak y la API MCP aislada, sigue la [guía local de Nexova Responde con MCP](../../docs/LOCAL_MCP_TESTING.es.md). Esta guía de pruebas usa datos ficticios y complementa la configuración técnica descrita a continuación.
+
 El agente consulta tickets y stock por Streamable HTTP mediante herramientas MCP autenticadas. Para Incident Manager carga get_incident, create_incident y update_incident_status; para inventario carga solo get_inventory_stock. El backend obtiene su propio token OAuth de Keycloak con incidents:read, incidents:create, incidents:status e inventory:read; no reenvia el JWT de sesion Nexova. El permiso de escritura de inventario no se solicita ni se habilita. La API MCP usa credenciales internas separadas para escritura de tickets, limitadas al rol mcp_incident_writer.
 
 En Docker Desktop local, el servicio `backend` usa como valores por defecto

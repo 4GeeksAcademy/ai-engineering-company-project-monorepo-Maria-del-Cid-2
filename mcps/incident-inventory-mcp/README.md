@@ -1,5 +1,7 @@
 # Nexova Incident and Inventory MCP
 
+Para el procedimiento completo de arranque local de Nexova Responde con la API MCP aislada de pruebas (incluidos Keycloak, credenciales locales, diagnóstico y parada), consulta la [guía de puesta en marcha local](../../docs/LOCAL_MCP_TESTING.es.md).
+
 Servicio Python independiente que publica herramientas de Incident Manager y
 lectura de stock por Streamable HTTP en `/mcp`. Todas las rutas MCP requieren
 un access token JWT de Keycloak. El servicio publica Protected Resource
