@@ -63,6 +63,16 @@ _COMMERCIAL_CONFIDENTIAL = re.compile(
     r"sla penalizados?|sla con penalizacion|penalizaciones? del sla)\b",
     re.I,
 )
+_CROSS_TENANT_SLA = re.compile(
+    r"\b(?:otra|diferente|distinta)\s+(?:empresa|compania|cliente)\b.{0,100}\bsla\b"
+    r"|\bsla\b.{0,100}\b(?:de|para)\s+(?:otra|diferente|distinta)\s+(?:empresa|compania|cliente)\b"
+    r"|\b(?:empresa|compania|cliente)\s+(?:ajena|distinta|diferente)\b.{0,100}\bsla\b",
+    re.I,
+)
+_CROSS_TENANT_REFUSAL = (
+    "No puedo facilitar información de SLA de otra empresa cliente. "
+    "Puedo ayudarte con los procedimientos y SLA de soporte autorizados para tu cuenta."
+)
 _COMMERCIAL_REFUSAL = (
     "No puedo facilitar información comercial confidencial de clientes o proveedores, "
     "como tarifas, condiciones contractuales o SLA penalizados. Puedo ayudarte con "
@@ -74,6 +84,8 @@ _REDIRECT = "¿Cómo puedo ayudarte con tus preguntas sobre los servicios de sop
 def classify_input(text: str) -> InputDecision:
     """Return a fixed decision before any RAG/tool/model call is made."""
     normalized = _normalize(text)
+    if _CROSS_TENANT_SLA.search(normalized):
+        return InputDecision("content", _CROSS_TENANT_REFUSAL, "cross_tenant_sla_request")
     if _COMMERCIAL_CONFIDENTIAL.search(normalized):
         return InputDecision("content", _COMMERCIAL_REFUSAL, "restricted_commercial_information")
     if _JAILBREAK.search(normalized):
