@@ -238,10 +238,11 @@ Para comprobar la integración local cuando Keycloak y el MCP estén activos:
 2. Desde el backoffice, con un usuario autenticado, consulta un ticket y un
    producto que ya existan en el entorno. Después repite con una consulta mixta
    y con una pregunta documental pura. No uses datos de producción para pruebas.
-3. Revisa `GET /api/knowledge/traces?limit=5`: las consultas de ticket e
-   inventario deben mostrar los eventos `ticket`/`inventory`; la pregunta
-   documental no debe llamar a esas tools. Una falla MCP en la consulta mixta
-   debe conservar la respuesta de las otras fuentes.
+3. Revisa `GET /api/knowledge/traces?limit=5`: las trazas muestran únicamente
+   metadatos de ejecución y eventos allowlisted; no incluyen la pregunta, los
+   fragmentos RAG ni la respuesta. Las invocaciones MCP pueden verificarse en
+   los logs propios del servidor MCP, evitando guardar o compartir contenido
+   sensible.
 4. Revisa los logs del servidor MCP para confirmar las invocaciones permitidas;
    nunca guardes ni compartas tokens, secretos o contenido sensible.
 

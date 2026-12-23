@@ -7,6 +7,7 @@ from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.knowledge_base.pipeline import aquery_with_proposal
 from app.knowledge_base.generation import _proposal_is_allowed
+from app.knowledge_base.guardrail_metrics import get_summary
 from app.knowledge_base.memory_repository import (
     MemoryProposalNotFound,
     MemoryStorageUnavailable,
@@ -210,6 +211,14 @@ async def decide_memory_proposal(
         ) from exc
 
 
+@router.get("/guardrails/summary")
+def get_guardrail_summary(
+    current_user: User = Depends(get_current_user),
+) -> dict[str, dict[str, int]]:
+    """Return this user's process-local aggregate activation counts only."""
+    return {"activations": get_summary(current_user.id)}
+
+
 @router.get("/traces")
 def get_knowledge_traces(
     limit: int = Query(default=50, ge=1, le=100),
@@ -222,4 +231,9 @@ def get_knowledge_traces(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Trace storage is temporarily unavailable.",
         ) from exc
-    return {"traces": traces}
+    # Legacy records may contain content captured before metadata-only tracing.
+    sanitized = [
+        {"trace_id": trace["trace_id"], "created_at": trace["created_at"], "events": trace["events"]}
+        for trace in traces
+    ]
+    return {"traces": sanitized}

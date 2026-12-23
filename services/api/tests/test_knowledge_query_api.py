@@ -77,16 +77,48 @@ class KnowledgeQueryApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_guardrail_summary_returns_only_current_users_counts(self) -> None:
+        with patch("app.knowledge_base.router.get_summary", return_value={
+            "structural": 2, "content": 3, "security": 1,
+        }) as summary_mock:
+            response = self.client.get("/api/knowledge/guardrails/summary")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"activations": {
+            "structural": 2, "content": 3, "security": 1,
+        }})
+        summary_mock.assert_called_once_with(42)
+
+    def test_guardrail_summary_requires_authenticated_user(self) -> None:
+        del self.client.headers["Authorization"]
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides[get_repository] = lambda: None
+        try:
+            response = self.client.get("/api/knowledge/guardrails/summary")
+        finally:
+            app.dependency_overrides.pop(get_repository, None)
+            app.dependency_overrides[get_current_user] = self.user_override
+
+        self.assertEqual(response.status_code, 401)
+
     @patch("app.knowledge_base.router.trace_repository.list_for_user")
     def test_traces_endpoint_returns_only_current_users_traces(self, list_mock) -> None:
-        list_mock.return_value = [{"trace_id": "t1", "question": "q", "events": []}]
+        list_mock.return_value = [{
+            "trace_id": "t1", "created_at": "2026-01-01T00:00:00Z",
+            "question": "must-not-leak", "context_chunks": [{"text": "private"}],
+            "answer": "must-not-leak", "events": [],
+        }]
 
         response = self.client.get("/api/knowledge/traces?limit=10")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            response.json(), {"traces": [{"trace_id": "t1", "question": "q", "events": []}]}
+            response.json(), {"traces": [{
+                "trace_id": "t1", "created_at": "2026-01-01T00:00:00Z", "events": [],
+            }]}
         )
+        self.assertNotIn("must-not-leak", response.text)
+        self.assertNotIn("private", response.text)
         list_mock.assert_called_once_with(42, limit=10)
 
     def test_traces_endpoint_requires_authenticated_user(self) -> None:

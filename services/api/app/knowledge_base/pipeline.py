@@ -14,6 +14,7 @@ from qdrant_client.http.exceptions import ApiException
 from .documents import KnowledgeChunk
 from .generation import generate_answer
 from .guardrails import classify_input
+from .guardrail_metrics import record_activation
 from .retrieval import retrieve
 from .memory_repository import MemoryStorageUnavailable, agent_memory_store
 from .live_tools import create_ticket, lookup_inventory, lookup_ticket, update_ticket_status
@@ -164,7 +165,13 @@ def _route(state: KnowledgeState) -> KnowledgeState:
     _event("transition", source="retrieve_approved_memories", target="route")
     decision = classify_input(state["question"])
     if decision.kind != "allow":
-        _event("guardrail", category=decision.kind, reason=decision.reason)
+        metric_category = (
+            "security" if decision.kind == "security"
+            else "content" if decision.kind == "content"
+            else "structural"
+        )
+        record_activation(state.get("memory_user_id"), metric_category)
+        _event("guardrail", category=metric_category, reason=decision.reason)
         return {"requests": [RequestPart("guardrail", decision.answer or "")], "parts": [], "problem": ""}
     return {"requests": plan_sources(state["question"]), "parts": [], "problem": ""}
 
@@ -400,12 +407,7 @@ async def _save_trace(
 
     try:
         await asyncio.to_thread(
-            trace_repository.save, user_id, question,
-            [
-                {"point_id": c.point_id, "source_document": c.source_document, "section": c.section, "text": c.text}
-                for c in chunks
-            ],
-            answer, events=events,
+            trace_repository.save, user_id, question, [], "", events=events,
         )
     except TraceStorageUnavailable:
         logger.warning("Support graph trace was not saved: trace storage unavailable")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -26,15 +27,15 @@ class KnowledgeGraphEvaluationTests(unittest.TestCase):
         expected_answer = (
             "El promedio es de 8 semanas para una terna de 3; no es garantía contractual salvo que el contrato lo indique."
         )
-        generate_mock.side_effect = lambda question, chunks: (
+        generate_mock.side_effect = lambda question, chunks, memories: (
             expected_answer if expected_context in chunks else "No hay contexto"
         )
 
-        result = knowledge_graph.invoke({"question": "¿Cuál es el plazo para un perfil ejecutivo?"})
+        result = asyncio.run(knowledge_graph.ainvoke({"question": "¿Cuál es el plazo para un perfil ejecutivo?"}))
 
         self.assertEqual(result["answer"], expected_answer)
         generate_mock.assert_called_once_with(
-            "¿Cuál es el plazo para un perfil ejecutivo?", [expected_context]
+            "¿Cuál es el plazo para un perfil ejecutivo?", [expected_context], []
         )
         self.assertIn("8 semanas", result["answer"])
         self.assertIn("3", result["answer"])
@@ -45,10 +46,10 @@ class KnowledgeGraphEvaluationTests(unittest.TestCase):
     def test_empty_retrieval_still_passes_empty_context_to_generator(
         self, retrieve_mock, generate_mock
     ) -> None:
-        result = knowledge_graph.invoke({"question": "¿Pregunta sin contexto?"})
+        result = asyncio.run(knowledge_graph.ainvoke({"question": "¿Pregunta sin contexto?"}))
 
         self.assertEqual(result["answer"], "Respuesta basada en contexto")
-        generate_mock.assert_called_once_with("¿Pregunta sin contexto?", [])
+        generate_mock.assert_called_once_with("¿Pregunta sin contexto?", [], [])
 
 
 class SupportRoutingTests(unittest.IsolatedAsyncioTestCase):
@@ -89,7 +90,7 @@ class SupportRoutingTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(
                 [(e["source"], e["target"]) for e in events if e["type"] == "transition"],
-                [("__start__", "route"), ("route", "ticket"), ("ticket", "recover"),
+                [("retrieve_approved_memories", "route"), ("route", "ticket"), ("ticket", "recover"),
                  ("recover", "inventory"), ("inventory", "compose"), ("compose", "__end__")],
             )
             self.assertEqual(events[-1]["outcome"], "partial")

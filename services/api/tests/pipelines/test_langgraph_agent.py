@@ -87,7 +87,7 @@ class KnowledgeGraphTests(unittest.TestCase):
     @patch("app.knowledge_base.traces.trace_repository.save")
     @patch("app.knowledge_base.pipeline.generate_answer", return_value="22 percent")
     @patch("app.knowledge_base.pipeline.retrieve")
-    def test_authenticated_run_persists_question_chunks_and_answer(
+    def test_authenticated_run_persists_metadata_only_trace(
         self, retrieve_mock, generate_mock, save_mock
     ) -> None:
         chunk = KnowledgeChunk("p1", "nexova-pricing-model.es.md", "Fees", "22 percent")
@@ -99,13 +99,8 @@ class KnowledgeGraphTests(unittest.TestCase):
         save_mock.assert_called_once_with(
             42,
             "What is the fee?",
-            [{
-                "point_id": "p1",
-                "source_document": "nexova-pricing-model.es.md",
-                "section": "Fees",
-                "text": "22 percent",
-            }],
-            "22 percent",
+            [],
+            "",
             events=unittest.mock.ANY,
         )
         events = save_mock.call_args.kwargs["events"]
