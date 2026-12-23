@@ -18,7 +18,7 @@ from .tool_contracts import (
 
 @dataclass(frozen=True)
 class RequestPart:
-    source: Literal["rag", "ticket", "inventory", "create_ticket", "update_ticket", "clarify"]
+    source: Literal["rag", "ticket", "inventory", "create_ticket", "update_ticket", "clarify", "guardrail"]
     text: str
     selector: TicketLookup | InventoryLookup | TicketCreate | TicketStatusChange | None = None
 

@@ -13,6 +13,7 @@ from qdrant_client.http.exceptions import ApiException
 
 from .documents import KnowledgeChunk
 from .generation import generate_answer
+from .guardrails import classify_input
 from .retrieval import retrieve
 from .memory_repository import MemoryStorageUnavailable, agent_memory_store
 from .live_tools import create_ticket, lookup_inventory, lookup_ticket, update_ticket_status
@@ -161,6 +162,10 @@ _rag_graph = _build_rag_graph()
 
 def _route(state: KnowledgeState) -> KnowledgeState:
     _event("transition", source="retrieve_approved_memories", target="route")
+    decision = classify_input(state["question"])
+    if decision.kind != "allow":
+        _event("guardrail", category=decision.kind, reason=decision.reason)
+        return {"requests": [RequestPart("guardrail", decision.answer or "")], "parts": [], "problem": ""}
     return {"requests": plan_sources(state["question"]), "parts": [], "problem": ""}
 
 
@@ -300,6 +305,10 @@ async def _inventory_answer(state: KnowledgeState) -> KnowledgeState:
     return _success(state, f"{result.name} (SKU {result.sku}): stock actual de {quantity} unidades.")
 
 
+def _guardrail_answer(state: KnowledgeState) -> KnowledgeState:
+    return _success(state, state["requests"][0].text)
+
+
 def _recover(state: KnowledgeState) -> KnowledgeState:
     _record_node_event("recover", "completed", source=state["requests"][0].source)
     return _success(state, state["problem"] or state["requests"][0].text)
@@ -320,14 +329,15 @@ def _build_graph():
     builder.add_node("update_ticket", _ticket_update_answer)
     builder.add_node("inventory", _inventory_answer)
     builder.add_node("recover", _recover)
+    builder.add_node("guardrail", _guardrail_answer)
     builder.add_node("compose", _compose)
     routes = {name: name for name in (
-        "rag", "ticket", "inventory", "create_ticket", "update_ticket", "compose", "recover"
+        "rag", "ticket", "inventory", "create_ticket", "update_ticket", "compose", "recover", "guardrail"
     )}
     builder.add_edge(START, "retrieve_approved_memories")
     builder.add_edge("retrieve_approved_memories", "route")
     for source in (
-        "route", "rag", "ticket", "inventory", "create_ticket", "update_ticket", "recover"
+        "route", "rag", "ticket", "inventory", "create_ticket", "update_ticket", "recover", "guardrail"
     ):
         builder.add_conditional_edges(source, partial(_dispatch, origin=source), routes)
     builder.add_edge("compose", END)
