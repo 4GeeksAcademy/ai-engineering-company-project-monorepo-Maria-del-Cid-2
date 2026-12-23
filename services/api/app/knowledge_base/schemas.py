@@ -44,6 +44,14 @@ class KnowledgeQueryResponse(BaseModel):
     memory_proposal: MemoryProposal | None = None
     memory_decision_notice: str | None = None
 
+    @field_validator("answer")
+    @classmethod
+    def strip_answer(cls, value: str) -> str:
+        answer = value.strip()
+        if not answer:
+            raise ValueError("Answer cannot be blank.")
+        return answer
+
 
 class MemoryDecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

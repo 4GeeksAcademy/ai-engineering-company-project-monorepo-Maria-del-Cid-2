@@ -138,6 +138,8 @@ docker compose run --rm --no-deps backend python -m unittest discover -s tests -
 
 ### Herramientas MCP del agente de soporte
 
+Para ejecutar y diagnosticar de extremo a extremo el backoffice con Keycloak y la API MCP aislada, sigue la [guía local de Nexova Responde con MCP](../../docs/LOCAL_MCP_TESTING.es.md). Esta guía de pruebas usa datos ficticios y complementa la configuración técnica descrita a continuación.
+
 El agente consulta tickets y stock por Streamable HTTP mediante herramientas MCP autenticadas. Para Incident Manager carga get_incident, create_incident y update_incident_status; para inventario carga solo get_inventory_stock. El backend obtiene su propio token OAuth de Keycloak con incidents:read, incidents:create, incidents:status e inventory:read; no reenvia el JWT de sesion Nexova. El permiso de escritura de inventario no se solicita ni se habilita. La API MCP usa credenciales internas separadas para escritura de tickets, limitadas al rol mcp_incident_writer.
 
 En Docker Desktop local, el servicio `backend` usa como valores por defecto
@@ -236,10 +238,11 @@ Para comprobar la integración local cuando Keycloak y el MCP estén activos:
 2. Desde el backoffice, con un usuario autenticado, consulta un ticket y un
    producto que ya existan en el entorno. Después repite con una consulta mixta
    y con una pregunta documental pura. No uses datos de producción para pruebas.
-3. Revisa `GET /api/knowledge/traces?limit=5`: las consultas de ticket e
-   inventario deben mostrar los eventos `ticket`/`inventory`; la pregunta
-   documental no debe llamar a esas tools. Una falla MCP en la consulta mixta
-   debe conservar la respuesta de las otras fuentes.
+3. Revisa `GET /api/knowledge/traces?limit=5`: las trazas muestran únicamente
+   metadatos de ejecución y eventos allowlisted; no incluyen la pregunta, los
+   fragmentos RAG ni la respuesta. Las invocaciones MCP pueden verificarse en
+   los logs propios del servidor MCP, evitando guardar o compartir contenido
+   sensible.
 4. Revisa los logs del servidor MCP para confirmar las invocaciones permitidas;
    nunca guardes ni compartas tokens, secretos o contenido sensible.
 

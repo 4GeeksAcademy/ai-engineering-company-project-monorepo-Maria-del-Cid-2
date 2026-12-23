@@ -74,6 +74,14 @@ class KnowledgeTraceRepository:
             created_at = created_at.replace(tzinfo=timezone.utc)
         trace_id = uuid4()
         expires_at = created_at + timedelta(days=TRACE_RETENTION_DAYS)
+        # Traces are metadata-only: never persist prompts, RAG text, or answers.
+        safe_events = [
+            {key: value for key, value in event.items() if key in {
+                "sequence", "type", "timestamp", "source", "target", "phase",
+                "outcome", "category", "reason", "node", "error_type", "result_count",
+            }}
+            for event in (events or [])
+        ]
         try:
             with self._connect(get_trace_database_url()) as connection:
                 with connection.cursor() as cursor:
@@ -82,8 +90,7 @@ class KnowledgeTraceRepository:
                         "(trace_id, user_id, created_at, expires_at, question, context_chunks, answer, events) "
                         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                         (
-                            trace_id, user_id, created_at, expires_at, question,
-                            Jsonb(context_chunks), answer, Jsonb(events or []),
+                            trace_id, user_id, created_at, expires_at, "", Jsonb([]), "", Jsonb(safe_events),
                         ),
                     )
                 connection.commit()
@@ -103,7 +110,7 @@ class KnowledgeTraceRepository:
                         (now,),
                     )
                     cursor.execute(
-                        "SELECT trace_id, created_at, question, context_chunks, answer, events "
+                        "SELECT trace_id, created_at, events "
                         "FROM public.knowledge_graph_traces "
                         "WHERE user_id = %s AND expires_at > %s "
                         "ORDER BY created_at DESC LIMIT %s",
@@ -117,17 +124,12 @@ class KnowledgeTraceRepository:
             raise TraceStorageUnavailable("Trace query failed") from exc
 
         result = []
-        for trace_id, created_at, question, chunks, answer, events in rows:
-            if isinstance(chunks, str):
-                chunks = json.loads(chunks)
+        for trace_id, created_at, events in rows:
             if isinstance(events, str):
                 events = json.loads(events)
             result.append({
                 "trace_id": str(trace_id),
                 "created_at": created_at,
-                "question": question,
-                "context_chunks": chunks,
-                "answer": answer,
                 "events": events,
             })
         return result

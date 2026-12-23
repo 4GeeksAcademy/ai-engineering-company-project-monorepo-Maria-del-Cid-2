@@ -13,6 +13,8 @@ from qdrant_client.http.exceptions import ApiException
 
 from .documents import KnowledgeChunk
 from .generation import generate_answer
+from .guardrails import classify_input
+from .guardrail_metrics import record_activation
 from .retrieval import retrieve
 from .memory_repository import MemoryStorageUnavailable, agent_memory_store
 from .live_tools import create_ticket, lookup_inventory, lookup_ticket, update_ticket_status
@@ -127,10 +129,15 @@ def generate_response(state: KnowledgeState) -> KnowledgeState:
     _event("transition", source="retrieve_context", target="generate_response")
     _record_node_event("generate_response", "started")
     try:
+        def observe_output_guardrail(category: str, reason: str) -> None:
+            record_activation(state.get("memory_user_id"), category)
+            _event("guardrail", category=category, reason=reason)
+
         generated = generate_answer(
             state["question"],
             state.get("context_chunks", []),
             state.get("approved_memories", []),
+            on_guardrail=observe_output_guardrail,
         )
     except Exception as exc:
         _record_node_event("generate_response", "failed", error_type=type(exc).__name__)
@@ -161,6 +168,16 @@ _rag_graph = _build_rag_graph()
 
 def _route(state: KnowledgeState) -> KnowledgeState:
     _event("transition", source="retrieve_approved_memories", target="route")
+    decision = classify_input(state["question"])
+    if decision.kind != "allow":
+        metric_category = (
+            "security" if decision.kind == "security"
+            else "content" if decision.kind == "content"
+            else "structural"
+        )
+        record_activation(state.get("memory_user_id"), metric_category)
+        _event("guardrail", category=metric_category, reason=decision.reason)
+        return {"requests": [RequestPart("guardrail", decision.answer or "")], "parts": [], "problem": ""}
     return {"requests": plan_sources(state["question"]), "parts": [], "problem": ""}
 
 
@@ -182,6 +199,10 @@ def _document_answer(state: KnowledgeState) -> KnowledgeState:
             result = _rag_graph.invoke({
                 "question": state["requests"][0].text,
                 "approved_memories": state.get("approved_memories", []),
+                **(
+                    {"memory_user_id": state["memory_user_id"]}
+                    if "memory_user_id" in state else {}
+                ),
             })
     except (OpenAIError, ApiException, RuntimeError, ValueError, OSError):
         if not state["parts"] and len(state["requests"]) == 1:
@@ -300,6 +321,10 @@ async def _inventory_answer(state: KnowledgeState) -> KnowledgeState:
     return _success(state, f"{result.name} (SKU {result.sku}): stock actual de {quantity} unidades.")
 
 
+def _guardrail_answer(state: KnowledgeState) -> KnowledgeState:
+    return _success(state, state["requests"][0].text)
+
+
 def _recover(state: KnowledgeState) -> KnowledgeState:
     _record_node_event("recover", "completed", source=state["requests"][0].source)
     return _success(state, state["problem"] or state["requests"][0].text)
@@ -320,14 +345,15 @@ def _build_graph():
     builder.add_node("update_ticket", _ticket_update_answer)
     builder.add_node("inventory", _inventory_answer)
     builder.add_node("recover", _recover)
+    builder.add_node("guardrail", _guardrail_answer)
     builder.add_node("compose", _compose)
     routes = {name: name for name in (
-        "rag", "ticket", "inventory", "create_ticket", "update_ticket", "compose", "recover"
+        "rag", "ticket", "inventory", "create_ticket", "update_ticket", "compose", "recover", "guardrail"
     )}
     builder.add_edge(START, "retrieve_approved_memories")
     builder.add_edge("retrieve_approved_memories", "route")
     for source in (
-        "route", "rag", "ticket", "inventory", "create_ticket", "update_ticket", "recover"
+        "route", "rag", "ticket", "inventory", "create_ticket", "update_ticket", "recover", "guardrail"
     ):
         builder.add_conditional_edges(source, partial(_dispatch, origin=source), routes)
     builder.add_edge("compose", END)
@@ -390,12 +416,7 @@ async def _save_trace(
 
     try:
         await asyncio.to_thread(
-            trace_repository.save, user_id, question,
-            [
-                {"point_id": c.point_id, "source_document": c.source_document, "section": c.section, "text": c.text}
-                for c in chunks
-            ],
-            answer, events=events,
+            trace_repository.save, user_id, question, [], "", events=events,
         )
     except TraceStorageUnavailable:
         logger.warning("Support graph trace was not saved: trace storage unavailable")

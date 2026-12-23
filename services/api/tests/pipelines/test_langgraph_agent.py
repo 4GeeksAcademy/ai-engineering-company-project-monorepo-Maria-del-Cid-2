@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -46,7 +47,20 @@ class KnowledgeGraphTests(unittest.TestCase):
         result = generate_response({"question": "fee?", "context_chunks": chunks})
 
         self.assertEqual(result, {"answer": "22 percent"})
-        generate_mock.assert_called_once_with("fee?", chunks)
+        generate_mock.assert_called_once_with("fee?", chunks, [], on_guardrail=unittest.mock.ANY)
+
+    @patch("app.knowledge_base.pipeline.record_activation")
+    @patch("app.knowledge_base.pipeline.generate_answer")
+    def test_output_guardrail_callback_records_user_category(self, generate_mock, record_mock) -> None:
+        def trigger_output_guardrail(*args, on_guardrail, **kwargs):
+            on_guardrail("security", "sensitive_output_detected")
+            return "safe fallback"
+
+        generate_mock.side_effect = trigger_output_guardrail
+        result = generate_response({"question": "ticket 1", "memory_user_id": 42})
+
+        self.assertEqual(result, {"answer": "safe fallback"})
+        record_mock.assert_called_once_with(42, "security")
 
     @patch("app.knowledge_base.pipeline.generate_answer", return_value="answer")
     @patch("app.knowledge_base.pipeline.retrieve")
@@ -58,13 +72,15 @@ class KnowledgeGraphTests(unittest.TestCase):
             events.append("retrieve")
             return chunks
 
-        def generate_side_effect(question: str, context: list[KnowledgeChunk]) -> str:
+        def generate_side_effect(
+            question: str, context: list[KnowledgeChunk], memories: list[dict], **kwargs
+        ) -> str:
             events.append("generate")
             return "answer"
 
         retrieve_mock.side_effect = retrieve_side_effect
         generate_mock.side_effect = generate_side_effect
-        result = knowledge_graph.invoke({"question": "fee?"})
+        result = asyncio.run(knowledge_graph.ainvoke({"question": "fee?"}))
 
         self.assertEqual(events, ["retrieve", "generate"])
         self.assertEqual(result["context_chunks"], chunks)
@@ -86,7 +102,7 @@ class KnowledgeGraphTests(unittest.TestCase):
     @patch("app.knowledge_base.traces.trace_repository.save")
     @patch("app.knowledge_base.pipeline.generate_answer", return_value="22 percent")
     @patch("app.knowledge_base.pipeline.retrieve")
-    def test_authenticated_run_persists_question_chunks_and_answer(
+    def test_authenticated_run_persists_metadata_only_trace(
         self, retrieve_mock, generate_mock, save_mock
     ) -> None:
         chunk = KnowledgeChunk("p1", "nexova-pricing-model.es.md", "Fees", "22 percent")
@@ -98,13 +114,8 @@ class KnowledgeGraphTests(unittest.TestCase):
         save_mock.assert_called_once_with(
             42,
             "What is the fee?",
-            [{
-                "point_id": "p1",
-                "source_document": "nexova-pricing-model.es.md",
-                "section": "Fees",
-                "text": "22 percent",
-            }],
-            "22 percent",
+            [],
+            "",
             events=unittest.mock.ANY,
         )
         events = save_mock.call_args.kwargs["events"]
@@ -123,7 +134,7 @@ class KnowledgeGraphTests(unittest.TestCase):
     @patch("app.knowledge_base.pipeline.retrieve", side_effect=RuntimeError("retrieval failed"))
     def test_node_failure_propagates_without_fabricating_answer(self, retrieve_mock) -> None:
         with self.assertRaisesRegex(RuntimeError, "retrieval failed"):
-            knowledge_graph.invoke({"question": "fee?"})
+            asyncio.run(knowledge_graph.ainvoke({"question": "fee?"}))
 
 
 if __name__ == "__main__":
