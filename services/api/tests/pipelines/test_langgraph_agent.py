@@ -47,7 +47,20 @@ class KnowledgeGraphTests(unittest.TestCase):
         result = generate_response({"question": "fee?", "context_chunks": chunks})
 
         self.assertEqual(result, {"answer": "22 percent"})
-        generate_mock.assert_called_once_with("fee?", chunks, [])
+        generate_mock.assert_called_once_with("fee?", chunks, [], on_guardrail=unittest.mock.ANY)
+
+    @patch("app.knowledge_base.pipeline.record_activation")
+    @patch("app.knowledge_base.pipeline.generate_answer")
+    def test_output_guardrail_callback_records_user_category(self, generate_mock, record_mock) -> None:
+        def trigger_output_guardrail(*args, on_guardrail, **kwargs):
+            on_guardrail("security", "sensitive_output_detected")
+            return "safe fallback"
+
+        generate_mock.side_effect = trigger_output_guardrail
+        result = generate_response({"question": "ticket 1", "memory_user_id": 42})
+
+        self.assertEqual(result, {"answer": "safe fallback"})
+        record_mock.assert_called_once_with(42, "security")
 
     @patch("app.knowledge_base.pipeline.generate_answer", return_value="answer")
     @patch("app.knowledge_base.pipeline.retrieve")
@@ -59,7 +72,9 @@ class KnowledgeGraphTests(unittest.TestCase):
             events.append("retrieve")
             return chunks
 
-        def generate_side_effect(question: str, context: list[KnowledgeChunk], memories: list[dict]) -> str:
+        def generate_side_effect(
+            question: str, context: list[KnowledgeChunk], memories: list[dict], **kwargs
+        ) -> str:
             events.append("generate")
             return "answer"
 

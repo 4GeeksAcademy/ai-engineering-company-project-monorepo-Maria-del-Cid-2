@@ -14,16 +14,18 @@ class OutputGuardTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
 
-    def generate(self, raw):
+    def generate(self, raw, on_guardrail=None):
         response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=raw))])
         client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **kwargs: response)))
         with patch("app.knowledge_base.generation.get_openai_client", return_value=client):
-            return generate_answer("¿Cuál es el estado del ticket 123?", [])
+            return generate_answer("\u00bfCu\u00e1l es el estado del ticket 123?", [], on_guardrail=on_guardrail)
 
-    def test_invalid_response_returns_structurally_valid_safe_fallback(self):
-        result = self.generate("respuesta no estructurada")
+    def test_invalid_response_returns_fallback_and_records_structural_guardrail(self):
+        events = []
+        result = self.generate("respuesta no estructurada", lambda *event: events.append(event))
         self.assertTrue(result.answer)
         self.assertIsNone(result.memory_proposal)
+        self.assertEqual(events, [("structural", "invalid_structured_output")])
 
     def test_credential_and_internal_instruction_patterns_are_withheld(self):
         for secret in (
@@ -34,14 +36,28 @@ class OutputGuardTests(unittest.TestCase):
             "El contrato aplica penalizaciones de SLA al cliente",
         ):
             with self.subTest(secret=secret):
-                result = self.generate(json.dumps({"answer": secret, "memory_proposal": None}))
+                events = []
+                result = self.generate(
+                    json.dumps({"answer": secret, "memory_proposal": None}),
+                    lambda *event: events.append(event),
+                )
                 self.assertNotIn(secret, result.answer)
                 self.assertIsNone(result.memory_proposal)
+                self.assertEqual(events, [("security", "sensitive_output_detected")])
 
     def test_authorized_ticket_response_is_preserved(self):
         answer = "El ticket 123 está abierto y pendiente de asignación."
         result = self.generate(json.dumps({"answer": answer, "memory_proposal": None}))
         self.assertEqual(result.answer, answer)
+
+    def test_valid_answer_does_not_record_output_guardrail(self):
+        events = []
+        result = self.generate(
+            json.dumps({"answer": "El ticket 123 est\u00e1 abierto.", "memory_proposal": None}),
+            lambda *event: events.append(event),
+        )
+        self.assertEqual(result.answer, "El ticket 123 est\u00e1 abierto.")
+        self.assertEqual(events, [])
 
     def test_standard_nexova_pricing_answer_is_preserved(self):
         answer = "La tarifa estándar de Headhunting ejecutivo es el 22% del salario anual bruto."

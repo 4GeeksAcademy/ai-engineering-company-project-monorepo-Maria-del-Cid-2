@@ -129,10 +129,15 @@ def generate_response(state: KnowledgeState) -> KnowledgeState:
     _event("transition", source="retrieve_context", target="generate_response")
     _record_node_event("generate_response", "started")
     try:
+        def observe_output_guardrail(category: str, reason: str) -> None:
+            record_activation(state.get("memory_user_id"), category)
+            _event("guardrail", category=category, reason=reason)
+
         generated = generate_answer(
             state["question"],
             state.get("context_chunks", []),
             state.get("approved_memories", []),
+            on_guardrail=observe_output_guardrail,
         )
     except Exception as exc:
         _record_node_event("generate_response", "failed", error_type=type(exc).__name__)
@@ -194,6 +199,10 @@ def _document_answer(state: KnowledgeState) -> KnowledgeState:
             result = _rag_graph.invoke({
                 "question": state["requests"][0].text,
                 "approved_memories": state.get("approved_memories", []),
+                **(
+                    {"memory_user_id": state["memory_user_id"]}
+                    if "memory_user_id" in state else {}
+                ),
             })
     except (OpenAIError, ApiException, RuntimeError, ValueError, OSError):
         if not state["parts"] and len(state["requests"]) == 1:

@@ -185,6 +185,8 @@ def generate_answer(
     question: str,
     context_chunks: Sequence[KnowledgeChunk],
     approved_memories: Sequence[dict[str, Any]] = (),
+    *,
+    on_guardrail: Any | None = None,
 ) -> KnowledgeQueryResponse:
     if not question.strip():
         raise ValueError("Question cannot be empty.")
@@ -244,6 +246,8 @@ def generate_answer(
     except (json.JSONDecodeError, ValidationError, TypeError, ValueError):
         # Fail closed: never expose an unstructured model response as user-facing text.
         logger.warning("Structured support response was invalid; returning safe fallback")
+        if on_guardrail is not None:
+            on_guardrail("structural", "invalid_structured_output")
         return KnowledgeQueryResponse(
             answer="No puedo mostrar una respuesta validada en este momento. "
             "¿Puedo ayudarte con un ticket, un procedimiento o una pregunta frecuente de Nexova?"
@@ -251,6 +255,8 @@ def generate_answer(
 
     if _contains_sensitive_output(result.answer):
         logger.warning("Generated response withheld by output privacy guard")
+        if on_guardrail is not None:
+            on_guardrail("security", "sensitive_output_detected")
         return KnowledgeQueryResponse(
             answer="No puedo compartir esa información. Puedo ayudarte con el estado de tus "
             "tickets, los procedimientos de soporte o las preguntas frecuentes de Nexova."
