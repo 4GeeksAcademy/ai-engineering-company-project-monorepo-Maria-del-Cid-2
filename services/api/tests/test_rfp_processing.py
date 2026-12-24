@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 from sqlalchemy.pool import StaticPool
@@ -8,6 +9,7 @@ from sqlmodel import SQLModel, Session, create_engine, select
 
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.rfp.schemas import DepartmentKeyAspects, RFPClassification, SalesSynthesis
+from app.rfp.processing import measure_readability
 from app.tasks import rfp_intake
 
 
@@ -41,7 +43,12 @@ def test_valid_rfp_persists_metadata_aspects_synthesis_handoff_and_completed_sta
     monkeypatch.setattr(rfp_intake, "classify_rfp", lambda _text: classification)
     def worker(department, _metadata, _extracts):
         return DepartmentKeyAspects(department_id=department, key_aspects={"roles": "3" if department == "seleccion" else None}, missing_information=["fecha de inicio"])
-    monkeypatch.setattr(rfp_intake, "run_department_worker", worker)
+    worker_barrier = Barrier(2)
+    def concurrent_worker(department, metadata, extracts):
+        # With a serial caller this barrier times out; parallel workers release each other.
+        worker_barrier.wait(timeout=2)
+        return worker(department, metadata, extracts)
+    monkeypatch.setattr(rfp_intake, "run_department_worker", concurrent_worker)
     monkeypatch.setattr(rfp_intake, "synthesize_for_sales", lambda _classification, _results: SalesSynthesis(
         requested_summary="Selección de 3 roles y soporte para 4 agentes.",
         questions_for_sales=["¿Cuál es la fecha de inicio?"],
@@ -57,6 +64,7 @@ def test_valid_rfp_persists_metadata_aspects_synthesis_handoff_and_completed_sta
         handoff = session.get(RFPHandoff, "ticket-1")
         assert ticket.status == "analisis_completo"
         assert metadata.client_hq == "España"
+        assert json.loads(metadata.readability_metrics)["word_count"] == 2
         assert metadata.deadline.replace(tzinfo=None) == datetime(2027, 1, 15)
         assert {section.department for section in sections} == {"seleccion", "soporte"}
         assert all(json.loads(section.key_aspects) for section in sections)

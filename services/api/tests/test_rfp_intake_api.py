@@ -65,6 +65,7 @@ def test_upload_creates_ticket_and_persists_pdf_without_exposing_path(rfp_client
     assert detail.status_code == 200
     assert detail.json()["status"] == "analizando"
     assert detail.json()["metadata"]["filename"] == "proposal.pdf"
+    assert detail.json()["metadata"]["readability_metrics"] is None
     assert "storage_path" not in detail.text
 
 

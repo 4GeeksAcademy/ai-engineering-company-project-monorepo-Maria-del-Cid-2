@@ -11,6 +11,7 @@ ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS services TEXT;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS requested_volumes TEXT;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS reference_budget VARCHAR;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS markdown_path TEXT;
+ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS readability_metrics TEXT;
 ALTER TABLE rfp_department_sections ADD COLUMN IF NOT EXISTS key_aspects TEXT;
 ALTER TABLE rfp_department_sections ADD COLUMN IF NOT EXISTS missing_information TEXT;
 ALTER TABLE rfp_department_sections DROP CONSTRAINT IF EXISTS uq_rfp_department_ticket;

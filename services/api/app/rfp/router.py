@@ -42,6 +42,7 @@ class MetadataOut(BaseModel):
     services: list[str] | None = None
     requested_volumes: dict[str, str | None] | None = None
     reference_budget: str | None = None
+    readability_metrics: dict[str, int | float] | None = None
 
 
 class TicketOut(BaseModel):
@@ -120,7 +121,7 @@ def get_ticket(ticket_id: str, session: Session = Depends(get_session)):
         id=ticket.id,
         status=ticket.status,
         created_at=ticket.created_at,
-        metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, deadline=metadata.deadline, client_hq=metadata.client_hq, currency=metadata.currency, services=services, requested_volumes=requested_volumes, reference_budget=metadata.reference_budget),
+        metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, deadline=metadata.deadline, client_hq=metadata.client_hq, currency=metadata.currency, services=services, requested_volumes=requested_volumes, reference_budget=metadata.reference_budget, readability_metrics=json.loads(metadata.readability_metrics) if metadata.readability_metrics else None),
         departments=[DepartmentOut(department=d.department, section=d.section, status=d.status) for d in departments],
         discarded_reason=ticket.discarded_reason,
         failure_reason=ticket.failure_reason,

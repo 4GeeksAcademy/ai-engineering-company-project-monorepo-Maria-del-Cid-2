@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import TypeVar
 
@@ -14,6 +15,19 @@ from app.rfp.schemas import DepartmentId, DepartmentKeyAspects, RFPClassificatio
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
 DEPARTMENTS = ("seleccion", "capacitacion", "soporte")
+
+
+def measure_readability(markdown: str) -> dict[str, int | float]:
+    """Return transparent, deterministic text/readability signals (not a quality judgment)."""
+    words = re.findall(r"\b[\w'-]+\b", markdown, flags=re.UNICODE)
+    sentences = [part for part in re.split(r"[.!?]+", markdown) if part.strip()]
+    return {
+        "character_count": len(markdown),
+        "word_count": len(words),
+        "sentence_count": len(sentences),
+        "line_count": len(markdown.splitlines()),
+        "average_words_per_sentence": round(len(words) / len(sentences), 2) if sentences else 0,
+    }
 
 
 def pdf_to_markdown(pdf_path: Path) -> str:

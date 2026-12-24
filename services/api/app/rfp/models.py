@@ -35,6 +35,7 @@ class RFPMetadata(SQLModel, table=True):
     requested_volumes: str | None = Field(default=None, sa_type=Text)
     reference_budget: str | None = Field(default=None, sa_type=String)
     markdown_path: str | None = Field(default=None, sa_type=Text)
+    readability_metrics: str | None = Field(default=None, sa_type=Text)
 
 
 class DepartmentSection(SQLModel, table=True):

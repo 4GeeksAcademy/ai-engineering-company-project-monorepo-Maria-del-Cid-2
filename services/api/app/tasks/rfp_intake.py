@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from sqlmodel import Session, select
 from app.celery_app import celery_app
 from app.inventory.database import get_engine
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
-from app.rfp.processing import classify_rfp, pdf_to_markdown, run_department_worker, synthesize_for_sales
+from app.rfp.processing import classify_rfp, measure_readability, pdf_to_markdown, run_department_worker, synthesize_for_sales
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,10 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
             markdown = pdf_to_markdown(pdf_path)
             markdown_path = pdf_path.with_suffix(".md")
             markdown_path.write_text(markdown, encoding="utf-8")
+            metadata.markdown_path = str(markdown_path.resolve())
+            metadata.readability_metrics = json.dumps(measure_readability(markdown), ensure_ascii=False)
+            session.add(metadata)
+            session.commit()
             classification = classify_rfp(markdown)
             if not classification.is_valid_rfp or not classification.services:
                 reason = classification.discard_reason or "No solicita claramente un servicio de Nexova"
@@ -61,21 +66,33 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
             session.add(metadata)
             session.commit()
 
+            worker_metadata = {
+                "client_name": classification.client_name,
+                "client_hq": classification.client_hq,
+                "services": classification.services,
+                "requested_volumes": classification.requested_volumes,
+                "deadline": classification.deadline,
+                "reference_budget": classification.reference_budget,
+            }
+            worker_results = {}
+            with ThreadPoolExecutor(max_workers=len(classification.services)) as executor:
+                futures = {
+                    executor.submit(
+                        run_department_worker,
+                        department,
+                        worker_metadata,
+                        classification.relevant_extracts.get(department, []),
+                    ): department
+                    for department in classification.services
+                }
+                for future in as_completed(futures):
+                    department = futures[future]
+                    worker_results[department] = future.result()
+
             department_results = []
             for department in classification.services:
+                result = worker_results[department]
                 extracts = classification.relevant_extracts.get(department, [])
-                result = run_department_worker(
-                    department,
-                    {
-                        "client_name": classification.client_name,
-                        "client_hq": classification.client_hq,
-                        "services": classification.services,
-                        "requested_volumes": classification.requested_volumes,
-                        "deadline": classification.deadline,
-                        "reference_budget": classification.reference_budget,
-                    },
-                    extracts,
-                )
                 section = session.exec(
                     select(DepartmentSection).where(
                         DepartmentSection.ticket_id == ticket_id,
@@ -89,8 +106,8 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                 section.missing_information = json.dumps(result.missing_information, ensure_ascii=False)
                 section.content = "\n".join(extracts) or None
                 session.add(section)
-                session.commit()
                 department_results.append(result)
+            session.commit()
 
             synthesis = synthesize_for_sales(classification, department_results)
             handoff = {
