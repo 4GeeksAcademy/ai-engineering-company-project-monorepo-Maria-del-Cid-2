@@ -179,7 +179,7 @@ services:
       context: .
       dockerfile: services/Dockerfile
     working_dir: /app/services/api
-    command: ["python", "-m", "celery", "-A", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--events"]
+    command: ["python", "-m", "celery", "-A", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--events", "--exclude-queues", "nexova.rfp.intake"]
     env_file:
       - .env
     environment:
@@ -200,6 +200,29 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+    restart: unless-stopped
+    networks:
+      - nexova
+
+  rfp-worker:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    working_dir: /app/services/api
+    command: ["python", "-m", "celery", "-A", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--events", "-Q", "nexova.rfp.intake", "--hostname", "rfp-worker@%h"]
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      RFP_RAW_STORAGE_PATH: /app/data/raw
+    volumes:
+      - ./services/api:/app/services/api
+      - ./packages/shared/python:/app/packages/shared/python
+      - ./data/raw:/app/data/raw
+      - ./services/data:/app/services/data
+    depends_on:
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - nexova

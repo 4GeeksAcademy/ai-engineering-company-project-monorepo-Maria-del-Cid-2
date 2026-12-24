@@ -59,5 +59,6 @@ celery_app.conf.update(
     task_send_sent_event=True,
     task_remote_tracebacks=False,
     task_store_errors_even_if_ignored=True,
+    task_routes={"nexova.rfp.intake": {"queue": "nexova.rfp.intake"}},
     task_annotations={"*": {"throws": (Exception,)}},
 )

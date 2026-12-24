@@ -20,7 +20,8 @@ RUN uv pip install --system \
     "openai>=3.65.0" \
     "langgraph>=1.2.25" \
     "langchain-mcp-adapters==0.3.0" \
-    "mcp==1.30.0"
+    "mcp==1.30.0" \
+    "markitdown[pdf]>=0.1.10"
 
 COPY services/api /app/services/api
 

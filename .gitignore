@@ -38,3 +38,9 @@ docs/Aprendiendo-*.md
 # Workspace skills (instalación local)
 .agents/skills/
 skills-lock.json
+
+# Local RFP processing inputs, virtualenvs, and evaluation traces
+services/api/.venv/
+services/api/langgraph-evals.txt
+langgraph-trace.json
+data/raw/
