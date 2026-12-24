@@ -71,9 +71,9 @@ Lee el `README.md` enlazado dentro de cada carpeta antes de empezar a programar 
 | `docker-compose.yml`         | Orquestación local de todo el stack                                  | Mantener en la raíz del repo — conecta `services/`, bases de datos y otros contenedores desde un solo lugar  |
 | `README.md` / `README.es.md` | Esta guía                                                            | Orientación — estás aquí                                                                                     |
 
-### Nexova Responde: pruebas locales con MCP
+### Arranque local de Nexova
 
-Para arrancar el backoffice conectado a Keycloak, el MCP y la API aislada de pruebas, sigue la [guía de puesta en marcha local de MCP](./docs/LOCAL_MCP_TESTING.es.md). El flujo usa datos ficticios y documenta los comandos de inicio, comprobación, diagnóstico y parada.
+Sigue la [guía paso a paso para arrancar Nexova y consultar sus puertos](./docs/START_NEXOVA_LOCAL.es.md). Para los detalles avanzados de pruebas MCP, consulta también la [guía de puesta en marcha local de MCP](./docs/LOCAL_MCP_TESTING.es.md).
 
 ### Qdrant local
 
