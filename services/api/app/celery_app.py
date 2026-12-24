@@ -41,7 +41,7 @@ celery_app = Celery(
     "nexova",
     broker=REDIS_URL,
     backend=REDIS_URL,
-    include=["app.tasks.test_tasks", "app.tasks.incident_analysis"],
+    include=["app.tasks.test_tasks", "app.tasks.incident_analysis", "app.tasks.rfp_intake"],
 )
 
 celery_app.conf.update(
