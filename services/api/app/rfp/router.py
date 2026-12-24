@@ -28,6 +28,8 @@ class DepartmentOut(BaseModel):
     department: str
     section: str | None
     status: str
+    key_aspects: dict[str, str | None] | None = None
+    missing_information: list[str] | None = None
 
 
 class MetadataOut(BaseModel):
@@ -122,7 +124,7 @@ def get_ticket(ticket_id: str, session: Session = Depends(get_session)):
         status=ticket.status,
         created_at=ticket.created_at,
         metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, deadline=metadata.deadline, client_hq=metadata.client_hq, currency=metadata.currency, services=services, requested_volumes=requested_volumes, reference_budget=metadata.reference_budget, readability_metrics=json.loads(metadata.readability_metrics) if metadata.readability_metrics else None),
-        departments=[DepartmentOut(department=d.department, section=d.section, status=d.status) for d in departments],
+        departments=[DepartmentOut(department=d.department, section=d.section, status=d.status, key_aspects=json.loads(d.key_aspects) if d.key_aspects else None, missing_information=json.loads(d.missing_information) if d.missing_information else None) for d in departments],
         discarded_reason=ticket.discarded_reason,
         failure_reason=ticket.failure_reason,
         sales_synthesis=sales_synthesis,

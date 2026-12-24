@@ -271,6 +271,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <NavigationLink href="/suppliers" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
           Suppliers
         </NavigationLink>
+        <NavigationLink href="/rfps" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
+          RFPs
+        </NavigationLink>
         {mobile ? (
           <div className="border-t border-brand-lightgray/70 pt-2">
             <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">

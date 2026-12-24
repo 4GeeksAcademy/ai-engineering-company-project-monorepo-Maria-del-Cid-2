@@ -10,7 +10,7 @@ from app.auth.dependencies import get_current_user
 from app.auth.models import User, UserRole
 from app.inventory.database import get_session
 from app.main import app
-from app.rfp.router import get_pdf_storage_dir
+from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.tasks.rfp_intake import intake_rfp_task
 
 
@@ -66,6 +66,7 @@ def test_upload_creates_ticket_and_persists_pdf_without_exposing_path(rfp_client
     assert detail.json()["status"] == "analizando"
     assert detail.json()["metadata"]["filename"] == "proposal.pdf"
     assert detail.json()["metadata"]["readability_metrics"] is None
+    assert detail.json()["departments"] == []
     assert "storage_path" not in detail.text
 
 
@@ -105,3 +106,45 @@ def test_queue_failure_removes_file_and_rolls_back_ticket(rfp_client, monkeypatc
 def test_detail_unknown_ticket_returns_404(rfp_client):
     client, _ = rfp_client
     assert client.get("/api/rfp/tickets/missing").status_code == 404
+
+
+def test_detail_exposes_persisted_department_aspects_and_sales_handoff(rfp_client):
+    client, _ = rfp_client
+    response = client.post(
+        "/api/rfp/tickets",
+        files={"file": ("proposal.pdf", b"%PDF-1.7\\ncontent", "application/pdf")},
+    )
+    ticket_id = response.json()["id"]
+
+    # Write through the same test database supplied by the overridden dependency.
+    session_dependency = app.dependency_overrides[get_session]()
+    session = next(session_dependency)
+    try:
+        metadata = session.get(RFPMetadata, ticket_id)
+        assert metadata is not None
+        metadata.services = '["seleccion"]'
+        session.add(DepartmentSection(
+            ticket_id=ticket_id,
+            department="seleccion",
+            section="Resumen del workstream",
+            status="completo",
+            key_aspects='{"roles":"3 perfiles solicitados"}',
+            missing_information='["Ubicación del equipo"]',
+        ))
+        session.add(RFPHandoff(
+            ticket_id=ticket_id,
+            payload='{"sales_synthesis":{"requested_summary":"Solicitan tres perfiles","questions_for_sales":["¿Cuál es la sede?" ]}}',
+        ))
+        session.commit()
+    finally:
+        session_dependency.close()
+
+    detail = client.get(f"/api/rfp/tickets/{ticket_id}")
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["departments"][0]["key_aspects"] == {"roles": "3 perfiles solicitados"}
+    assert body["departments"][0]["missing_information"] == ["Ubicación del equipo"]
+    assert body["sales_synthesis"] == {
+        "requested_summary": "Solicitan tres perfiles",
+        "questions_for_sales": ["¿Cuál es la sede?"],
+    }
