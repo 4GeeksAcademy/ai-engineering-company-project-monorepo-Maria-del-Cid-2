@@ -671,3 +671,11 @@ considerarse realizado ni necesario para esta fase.
   natural y desaconseja preámbulos técnicos sobre el contexto; mantiene el
   ámbito de respuesta limitado a los hechos recuperados y evita inventar
   condiciones comerciales.
+
+## RFP Intake — arquitectura y operación (Parte 1)
+
+El intake de RFP PDF es un flujo de negocio independiente del agente de soporte. FastAPI autentica `POST /api/rfp/tickets`, valida extensión/MIME/firma PDF/tamaño (25 MiB por defecto), guarda bajo `data/raw/`, persiste el ticket y encola `nexova.rfp.intake` en Redis. La respuesta aceptada es HTTP 202; `rfp-worker` consume la cola y `incident-analysis-worker` la excluye. El cliente consulta el ticket y resultados mediante `GET /api/rfp/tickets/{ticket_id}`.
+
+El worker convierte primero el PDF a Markdown con `markitdown[pdf]`, calcula señales deterministas simples de legibilidad, clasifica servicios y ejecuta en paralelo los workers departamentales aplicables; el synthesizer persiste los aspectos, preguntas abiertas y handoff para Ventas. Los estados son `analizando`, `descartado`, `analisis_completo` y `error`. La migración `services/api/scripts/migrations/005_rfp_processing.sql` amplía las tablas RFP existentes y agrega `rfp_handoffs`; `scripts/run_rfp_migration.py` acepta PostgreSQL y SQLite. Guía operativa completa, comandos locales, pruebas y límites: `docs/RFP_INTAKE_OPERATIONS.es.md`.
+
+Límite: Parte 1 termina en el handoff persistido. Propuesta (Parte 2), aprobación/envío al cliente (Parte 3), OCR general, retención multiinstancia y recuperación automática/idempotencia de tareas no se declaran implementados. El pipeline permanece en `services/api/app/rfp/`, desviación de ruta acordada respecto al diseño original `data/pipelines/rfp_intake/`.

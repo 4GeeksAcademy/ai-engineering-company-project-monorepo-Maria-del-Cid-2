@@ -13,6 +13,18 @@ python -m pip install -e .
 uvicorn app.main:app --reload
 ```
 
+## RFP Intake
+
+La recepción y análisis de solicitudes de propuesta en PDF forman un flujo independiente del agente de soporte. La guía de arquitectura, migración, dependencias, ejecución local, pruebas y límites operativos está en [Operación local de RFP Intake](../../docs/RFP_INTAKE_OPERATIONS.es.md).
+
+Resumen del contrato:
+
+- `POST /api/rfp/tickets` recibe un PDF autenticado, crea el ticket y programa el procesamiento asíncrono; responde `202`.
+- `GET /api/rfp/tickets/{ticket_id}` devuelve estado, metadatos, resultados departamentales y handoff.
+- Estados: `analizando`, `descartado`, `analisis_completo`, `error`.
+- Celery enruta `nexova.rfp.intake` a la cola dedicada que consume `rfp-worker`.
+- La Parte 1 termina con un handoff estructurado para Ventas; generación/evaluación de propuesta y aprobación/envío al cliente están fuera del alcance actual.
+
 ## Base de conocimiento SDR — Fase 1
 
 La indexación lee todos los Markdown de `docs/company/knowledge-base/`, los
