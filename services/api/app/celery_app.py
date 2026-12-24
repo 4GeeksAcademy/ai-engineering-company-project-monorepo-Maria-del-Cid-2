@@ -41,7 +41,7 @@ celery_app = Celery(
     "nexova",
     broker=REDIS_URL,
     backend=REDIS_URL,
-    include=["app.tasks.test_tasks", "app.tasks.incident_analysis"],
+    include=["app.tasks.test_tasks", "app.tasks.incident_analysis", "app.tasks.rfp_intake"],
 )
 
 celery_app.conf.update(
@@ -59,5 +59,6 @@ celery_app.conf.update(
     task_send_sent_event=True,
     task_remote_tracebacks=False,
     task_store_errors_even_if_ignored=True,
+    task_routes={"nexova.rfp.intake": {"queue": "nexova.rfp.intake"}},
     task_annotations={"*": {"throws": (Exception,)}},
 )

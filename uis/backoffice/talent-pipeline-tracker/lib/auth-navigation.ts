@@ -4,6 +4,7 @@ const protectedRoutes = [
   "/knowledge",
   "/suppliers",
   "/incidents/manager",
+  "/rfps",
   "/account/profile",
   "/account/change-password",
   "/inventory/products",

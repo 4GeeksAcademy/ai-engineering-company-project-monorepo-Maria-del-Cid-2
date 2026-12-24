@@ -44,7 +44,7 @@ describe("Incident Analysis API client", () => {
 
     const exportResult = await exportIncidentResults(taskId);
     assert.equal(await exportResult.text(), "a,b\n1,2\n");
-    assert.equal(calls[2].url, `/api/incidents/tasks/${taskId}/export`);
+    assert.equal(calls[2].url, `http://localhost:8000/api/incidents/tasks/${taskId}/export`);
   });
 
   it("classifies invalid JSON in a successful analysis response", async () => {
