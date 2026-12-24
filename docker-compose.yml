@@ -97,6 +97,7 @@ services:
       REPORTING_DATABASE_URL: "${REPORTING_DATABASE_URL}"
       PREFECT_API_URL: "http://prefect-server:4200/api"
       INCIDENT_ANALYSIS_UPLOAD_DIR: /var/lib/nexova/incident-analysis
+      RFP_RAW_STORAGE_PATH: /app/data/raw
       INCIDENT_ANALYSIS_MAX_UPLOAD_BYTES: "10485760"
       INCIDENT_ANALYSIS_UPLOAD_RETENTION_SECONDS: "86400"
       SUPPORT_MCP_URL: "${SUPPORT_MCP_URL:-http://host.docker.internal:8080/mcp}"
@@ -111,6 +112,7 @@ services:
       - ./services/api:/app/services/api
       - ./packages/shared/python:/app/packages/shared/python
       - ./services/data:/app/services/data
+      - ./data/raw:/app/data/raw
       - incident_analysis_uploads:/var/lib/nexova/incident-analysis
     depends_on:
       reporting-db:
@@ -183,9 +185,11 @@ services:
     environment:
       REDIS_URL: redis://redis:6379/0
       INCIDENT_ANALYSIS_UPLOAD_DIR: /var/lib/nexova/incident-analysis
+      RFP_RAW_STORAGE_PATH: /app/data/raw
     volumes:
       - ./services/api:/app/services/api
       - ./packages/shared/python:/app/packages/shared/python
+      - ./data/raw:/app/data/raw
       - incident_analysis_uploads:/var/lib/nexova/incident-analysis
     depends_on:
       redis:

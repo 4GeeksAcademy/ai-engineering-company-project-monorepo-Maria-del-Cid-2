@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from pathlib import Path
@@ -11,7 +12,7 @@ from sqlmodel import Session, select
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.inventory.database import get_session
-from app.rfp.models import DepartmentSection, RFPMetadata, Ticket
+from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.tasks.rfp_intake import intake_rfp_task
 
 router = APIRouter(prefix="/api/rfp", tags=["rfp"], dependencies=[Depends(get_current_user)])
@@ -36,6 +37,11 @@ class MetadataOut(BaseModel):
     title: str | None
     buyer: str | None
     deadline: object | None
+    client_hq: str | None = None
+    currency: str | None = None
+    services: list[str] | None = None
+    requested_volumes: dict[str, str | None] | None = None
+    reference_budget: str | None = None
 
 
 class TicketOut(BaseModel):
@@ -44,6 +50,10 @@ class TicketOut(BaseModel):
     created_at: object
     metadata: MetadataOut
     departments: list[DepartmentOut]
+    discarded_reason: str | None = None
+    failure_reason: str | None = None
+    sales_synthesis: dict[str, object] | None = None
+    handoff: dict[str, object] | None = None
 
 
 @router.post("/tickets", status_code=status.HTTP_202_ACCEPTED)
@@ -98,4 +108,22 @@ def get_ticket(ticket_id: str, session: Session = Depends(get_session)):
     if not ticket or not metadata:
         raise HTTPException(404, "Ticket no encontrado")
     departments = session.exec(select(DepartmentSection).where(DepartmentSection.ticket_id == ticket_id)).all()
-    return TicketOut(id=ticket.id, status=ticket.status, created_at=ticket.created_at, metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, deadline=metadata.deadline), departments=[DepartmentOut(department=d.department, section=d.section, status=d.status) for d in departments])
+    handoff = session.get(RFPHandoff, ticket_id)
+    handoff_payload = None
+    sales_synthesis = None
+    services = json.loads(metadata.services) if metadata.services else None
+    requested_volumes = json.loads(metadata.requested_volumes) if metadata.requested_volumes else None
+    if handoff is not None:
+        handoff_payload = json.loads(handoff.payload)
+        sales_synthesis = handoff_payload.get("sales_synthesis")
+    return TicketOut(
+        id=ticket.id,
+        status=ticket.status,
+        created_at=ticket.created_at,
+        metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, deadline=metadata.deadline, client_hq=metadata.client_hq, currency=metadata.currency, services=services, requested_volumes=requested_volumes, reference_budget=metadata.reference_budget),
+        departments=[DepartmentOut(department=d.department, section=d.section, status=d.status) for d in departments],
+        discarded_reason=ticket.discarded_reason,
+        failure_reason=ticket.failure_reason,
+        sales_synthesis=sales_synthesis,
+        handoff=handoff_payload,
+    )

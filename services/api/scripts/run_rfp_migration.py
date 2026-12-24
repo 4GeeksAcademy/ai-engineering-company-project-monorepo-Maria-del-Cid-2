@@ -11,7 +11,7 @@ def main() -> None:
         raise SystemExit("DATABASE_URL is required")
     if not url.startswith(("postgresql://", "postgresql+psycopg://", "postgresql+psycopg2://")):
         raise SystemExit("DATABASE_URL must use PostgreSQL")
-    sql = Path(__file__).parent.joinpath("migrations", "004_create_rfp_intake.sql").read_text(encoding="utf-8")
+    sql = Path(__file__).parent.joinpath("migrations", "005_rfp_processing.sql").read_text(encoding="utf-8")
     engine = create_engine(url, pool_pre_ping=True)
     try:
         with engine.begin() as connection:
