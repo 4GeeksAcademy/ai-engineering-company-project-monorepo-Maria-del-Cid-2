@@ -11,7 +11,15 @@ from sqlmodel import Session, select
 from app.celery_app import celery_app
 from app.inventory.database import get_engine
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
-from app.rfp.processing import classify_rfp, measure_readability, pdf_to_markdown, run_department_worker, synthesize_for_sales
+from app.rfp.processing import (
+    DEPARTMENT_INDICATORS,
+    DEPARTMENT_OWNERS,
+    classify_rfp,
+    measure_readability,
+    pdf_to_markdown,
+    run_department_worker,
+    synthesize_for_sales,
+)
 
 logger = logging.getLogger(__name__)
 

@@ -53,15 +53,43 @@ def test_rfp_classification_accepts_service_map_numeric_volumes_and_extract_rows
     assert result.relevant_extracts == {"seleccion": ["Exacto"], "capacitacion": ["Otro"]}
 
 
-def test_rfp_classification_rejects_unrecognized_extract_instead_of_dropping_it():
-    import pytest
-    from pydantic import ValidationError
+def test_rfp_classification_normalizes_department_aliases_in_extract_map():
+    result = RFPClassification.model_validate({
+        "is_valid_rfp": True,
+        "services": ["seleccion", "soporte"],
+        "relevant_extracts": {
+            "Worker de Talent Selection Operations": ["Extracto de selección"],
+            "Customer Support Outsourcing": ["Extracto de soporte"],
+        },
+    })
+    assert result.relevant_extracts == {
+        "seleccion": ["Extracto de selección"],
+        "soporte": ["Extracto de soporte"],
+    }
 
-    with pytest.raises(ValidationError, match="unsupported department"):
-        RFPClassification.model_validate({
-            "is_valid_rfp": True,
-            "relevant_extracts": [{"department": "unknown", "text": "Evidence"}],
-        })
+
+def test_rfp_classification_ignores_out_of_scope_department_keys_but_keeps_supported_extracts():
+    result = RFPClassification.model_validate({
+        "is_valid_rfp": True,
+        "services": ["seleccion", "capacitacion"],
+        "relevant_extracts": {
+            "Talent Selection Operations": ["Extracto de selección"],
+            "Corporate Training": ["Extracto de formación"],
+            "commercial proposal review": ["Out of scope"],
+        },
+    })
+    assert result.relevant_extracts == {
+        "seleccion": ["Extracto de selección"],
+        "capacitacion": ["Extracto de formación"],
+    }
+
+
+def test_rfp_classification_ignores_unrecognized_optional_extract():
+    result = RFPClassification.model_validate({
+        "is_valid_rfp": True,
+        "relevant_extracts": [{"department": "unknown", "text": "Evidence"}],
+    })
+    assert result.relevant_extracts == {}
 
 
 def test_rfp_classification_rejects_non_boolean_service_map_values():
@@ -70,3 +98,65 @@ def test_rfp_classification_rejects_non_boolean_service_map_values():
 
     with pytest.raises(ValidationError, match="Service flags must be booleans"):
         RFPClassification.model_validate({"is_valid_rfp": True, "services": {"seleccion": "yes"}})
+
+
+def test_rfp_classification_normalizes_structured_volumes_to_text():
+    result = RFPClassification.model_validate({
+        "is_valid_rfp": True,
+        "requested_volumes": {
+            "seleccion": {"posiciones": 5},
+            "capacitacion": {"participantes": 40},
+            "soporte": {"agentes": 12, "turnos": ["ma?ana", "tarde"]},
+            "general": None,
+        },
+    })
+    assert result.requested_volumes == {
+        "seleccion": "5 posiciones",
+        "capacitacion": "40 participantes",
+        "soporte": "12 agentes; turnos: ma?ana; tarde",
+        "general": None,
+    }
+
+
+def test_rfp_classification_normalizes_service_aliases_and_deduplicates():
+    result = RFPClassification.model_validate({
+        "is_valid_rfp": True,
+        "services": ["Talent Selection", "seleccion", "Corporate Training", "Customer Support Outsourcing"],
+        "relevant_extracts": [
+            {"department": "unknown team", "text": "optional unsupported evidence"},
+            {"department_id": "talent_selection", "text": "Supported quote"},
+            {"department": "capacitacion", "text": "  "},
+        ],
+    })
+    assert result.services == ["seleccion", "capacitacion", "soporte"]
+    assert result.relevant_extracts == {"seleccion": ["Supported quote"]}
+
+
+def test_rfp_classification_rejects_unknown_requested_service():
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="Unsupported requested service"):
+        RFPClassification.model_validate({"is_valid_rfp": True, "services": ["unknown department"]})
+
+
+def test_rfp_classification_normalizes_service_aliases_and_deduplicates():
+    result = RFPClassification.model_validate({
+        "is_valid_rfp": True,
+        "services": ["Talent Selection", "seleccion", "Corporate Training", "Customer Support Outsourcing"],
+        "relevant_extracts": [
+            {"department": "unknown team", "text": "optional unsupported evidence"},
+            {"department_id": "talent_selection", "text": "Supported quote"},
+            {"department": "capacitacion", "text": "  "},
+        ],
+    })
+    assert result.services == ["seleccion", "capacitacion", "soporte"]
+    assert result.relevant_extracts == {"seleccion": ["Supported quote"]}
+
+
+def test_rfp_classification_rejects_unknown_requested_service():
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="Unsupported requested service"):
+        RFPClassification.model_validate({"is_valid_rfp": True, "services": ["unknown department"]})
