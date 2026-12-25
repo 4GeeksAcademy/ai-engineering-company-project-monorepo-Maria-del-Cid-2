@@ -29,6 +29,7 @@ class RFPMetadata(SQLModel, table=True):
     buyer: str | None = Field(default=None, sa_type=String)
     deadline: datetime | None = Field(default=None)
     client_name: str | None = Field(default=None, sa_type=String)
+    scope: str | None = Field(default=None, sa_type=Text)
     client_hq: str | None = Field(default=None, sa_type=String)
     currency: str | None = Field(default=None, sa_type=String)
     services: str | None = Field(default=None, sa_type=Text)

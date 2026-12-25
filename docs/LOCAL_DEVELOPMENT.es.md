@@ -148,19 +148,19 @@ Remove-Item Env:DATABASE_URL
 ```
 
 Este bloque carga la URL en una variable de proceso sin imprimirla. Si el esquema base ya está aplicado, no repitas este paso. Comprueba que es el destino local correcto antes de continuar.
-3. Aplica la migración de procesamiento desde la raíz del repositorio:
+3. Aplica la migración al mismo destino que usa el backend. **En el Compose local actual, el backend tiene su propia configuración de entorno y la base SQLite está disponible dentro del contenedor**; ejecútala así desde la raíz del repositorio:
 
 ```powershell
-Push-Location services/api
-try {
-    uv run --env-file ..\\..\\.env python scripts/run_rfp_migration.py
-}
-finally {
-    Pop-Location
-}
+docker compose exec -T backend sh -lc 'PYTHONPATH=/app/services/api python /app/services/api/scripts/run_rfp_migration.py'
 ```
 
-El script lee `DATABASE_URL` del `.env` y aplica `005_rfp_processing.sql` en PostgreSQL (o crea/amplía las tablas RFP en SQLite). La migración es idempotente; aun así, verifica cuidadosamente el destino antes de ejecutarla. No la ejecutes contra producción.
+El comando usa la `DATABASE_URL` del contenedor backend y no muestra sus credenciales. El script crea/amplía las tablas RFP en SQLite o aplica el esquema de procesamiento en PostgreSQL; es idempotente. Si trabajas fuera de Docker, usa el comando local solo después de verificar que su `DATABASE_URL` apunta a la misma base correcta. No ejecutes migraciones contra producción.
+
+Después de cambios de esquema, puedes comprobar que `scope` existe en el SQLite del backend sin mostrar la URL:
+
+```powershell
+docker compose exec -T backend python -c "from app.inventory.database import get_engine; from sqlalchemy import inspect; cols=[c['name'] for c in inspect(get_engine()).get_columns('rfp_metadata')]; print('scope' in cols)"
+```
 
 4. Arranca o actualiza los servicios que intervienen en RFP:
 

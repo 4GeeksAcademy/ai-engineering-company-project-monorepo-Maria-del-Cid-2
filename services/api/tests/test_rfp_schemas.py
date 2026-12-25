@@ -23,7 +23,7 @@ def test_rfp_classification_accepts_spanish_field_names_and_maps_other_sede_to_u
         "extractos_relevantes": {"seleccion": "Extracto literal"},
     })
     assert result.client_name == "Example Buyer"
-    assert result.client_hq is None
+    assert result.client_hq == "Espa\u00f1a"
     assert result.services == ["seleccion"]
     assert result.deadline == "2026-08-18"
     assert result.relevant_extracts == {"seleccion": ["Extracto literal"]}
@@ -160,3 +160,16 @@ def test_rfp_classification_rejects_unknown_requested_service():
 
     with pytest.raises(ValidationError, match="Unsupported requested service"):
         RFPClassification.model_validate({"is_valid_rfp": True, "services": ["unknown department"]})
+
+
+def test_headquarters_normalizes_explicit_supported_locations_only():
+    assert RFPClassification.model_validate({"is_valid_rfp": True, "client_hq": "Madrid"}).client_hq == "Espa\u00f1a"
+    assert RFPClassification.model_validate({"is_valid_rfp": True, "client_hq": "Miami, Florida"}).client_hq == "Miami/EE. UU."
+    for ambiguous in ("United States", "Florida", "Chicago", "unknown"):
+        assert RFPClassification.model_validate({"is_valid_rfp": True, "client_hq": ambiguous}).client_hq is None
+
+
+def test_rfp_classification_allows_missing_volumes_and_extracts_scope():
+    result = RFPClassification.model_validate({"is_valid_rfp": True, "services": ["soporte"], "requested_volumes": None, "scope": "Soporte externalizado"})
+    assert result.requested_volumes == {}
+    assert result.scope == "Soporte externalizado"

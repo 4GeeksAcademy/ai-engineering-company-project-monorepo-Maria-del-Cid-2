@@ -24,6 +24,11 @@ from app.rfp.processing import (
 logger = logging.getLogger(__name__)
 
 
+def _department_alias_matches(value: object, department: str) -> bool:
+    from app.rfp.schemas import _canonical_department
+    return _canonical_department(value) == department
+
+
 def _transition(session: Session, ticket: Ticket, status: str) -> None:
     ticket.status = status
     ticket.updated_at = datetime.now(timezone.utc)
@@ -58,6 +63,7 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                 return {"ticket_id": ticket_id, "status": "descartado"}
 
             metadata.client_name = classification.client_name
+            metadata.scope = classification.scope
             metadata.client_hq = classification.client_hq
             metadata.currency = "EUR" if classification.client_hq == "España" else "USD" if classification.client_hq == "Miami/EE. UU." else None
             metadata.buyer = classification.client_name
@@ -76,6 +82,7 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
 
             worker_metadata = {
                 "client_name": classification.client_name,
+                "scope": classification.scope,
                 "client_hq": classification.client_hq,
                 "services": classification.services,
                 "requested_volumes": classification.requested_volumes,
@@ -111,7 +118,17 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                     section = DepartmentSection(ticket_id=ticket_id, department=department)
                 section.status = "extraido"
                 section.key_aspects = json.dumps(result.key_aspects, ensure_ascii=False)
-                section.missing_information = json.dumps(result.missing_information, ensure_ascii=False)
+                missing_information = list(result.missing_information)
+                volume_for_department = next((
+                    value for key, value in classification.requested_volumes.items()
+                    if _department_alias_matches(key, department) and value
+                ), None)
+                if not volume_for_department:
+                    question = "Confirmar con el cliente el volumen/cantidad de este servicio; no est\u00e1 indicado en la RFP."
+                    if question not in missing_information:
+                        missing_information.append(question)
+                section.missing_information = json.dumps(missing_information, ensure_ascii=False)
+                result = result.model_copy(update={"missing_information": missing_information})
                 section.content = "\n".join(extracts) or None
                 session.add(section)
                 department_results.append(result)
@@ -122,6 +139,7 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                 "ticket_id": ticket_id,
                 "metadata": {
                     "client_name": classification.client_name,
+                    "scope": classification.scope,
                     "client_hq": classification.client_hq,
                     "currency": "EUR" if classification.client_hq == "España" else "USD" if classification.client_hq == "Miami/EE. UU." else None,
                     "services": classification.services,

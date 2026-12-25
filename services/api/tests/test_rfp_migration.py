@@ -28,6 +28,7 @@ def test_sqlite_migration_is_idempotent_and_adds_processing_schema(tmp_path, mon
         connection.execute(text("ALTER TABLE rfp_tickets DROP COLUMN failure_reason"))
         connection.execute(text("ALTER TABLE rfp_tickets DROP COLUMN discarded_reason"))
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN client_hq"))
+        connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN scope"))
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN currency"))
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN services"))
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN requested_volumes"))
@@ -51,7 +52,7 @@ def test_sqlite_migration_is_idempotent_and_adds_processing_schema(tmp_path, mon
     assert {"failure_reason", "discarded_reason"}.issubset(
         {column["name"] for column in inspector.get_columns("rfp_tickets")}
     )
-    assert {"client_hq", "currency", "services", "requested_volumes", "reference_budget", "markdown_path", "readability_metrics"}.issubset(
+    assert {"client_hq", "scope", "currency", "services", "requested_volumes", "reference_budget", "markdown_path", "readability_metrics"}.issubset(
         {column["name"] for column in inspector.get_columns("rfp_metadata")}
     )
     assert {"key_aspects", "missing_information"}.issubset(

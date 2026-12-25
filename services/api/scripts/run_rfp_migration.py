@@ -34,6 +34,7 @@ def main() -> None:
                     },
                     "rfp_metadata": {
                         "client_name": "VARCHAR",
+                        "scope": "TEXT",
                         "client_hq": "VARCHAR",
                         "currency": "VARCHAR",
                         "services": "TEXT",

@@ -29,6 +29,25 @@ def _canonical_department(value: object) -> str | None:
     return matches[0] if len(matches) == 1 else None
 
 
+def _normalize_headquarters(value: object) -> str | None:
+    """Map explicit cities/regions to the two supported headquarters; never guess."""
+    import re
+    import unicodedata
+
+    if value is None:
+        return None
+    label = unicodedata.normalize("NFKD", str(value).strip().lower())
+    label = "".join(char for char in label if not unicodedata.combining(char))
+    label = re.sub(r"[^a-z0-9]+", " ", label).strip()
+    spain = {"espana", "spain", "madrid", "barcelona", "valencia", "sevilla", "bilbao", "malaga", "zaragoza", "alicante", "murcia", "granada", "palma", "pais vasco", "cataluna", "andalucia", "comunidad de madrid"}
+    miami = {"miami", "miami florida", "miami fl", "miami usa", "miami us", "miami ee uu", "miami estados unidos", "miami florida usa"}
+    if label in spain:
+        return "Espa\u00f1a"
+    if label in miami:
+        return "Miami/EE. UU."
+    return None
+
+
 def _volume_to_text(value: object) -> str | None:
     """Convert structured volume values to concise text without losing labels."""
     if value is None:
@@ -68,6 +87,7 @@ class RFPClassification(BaseModel):
             "servicios_solicitados": "services", "servicios": "services",
             "volumes": "requested_volumes", "volumenes": "requested_volumes",
             "fecha_limite": "deadline", "budget_reference": "reference_budget",
+            "alcance": "scope", "scope_summary": "scope",
             "presupuesto_referencia": "reference_budget",
             "relevant_excerpts": "relevant_extracts", "extractos_relevantes": "relevant_extracts",
             "extracts_relevant": "relevant_extracts", "extracts": "relevant_extracts",
@@ -77,9 +97,7 @@ class RFPClassification(BaseModel):
             if alias in payload:
                 payload.setdefault(canonical, payload.pop(alias))
 
-        headquarters = payload.get("client_hq")
-        if headquarters not in (None, "Espa\u00f1a", "Miami/EE. UU."):
-            payload["client_hq"] = None
+        payload["client_hq"] = _normalize_headquarters(payload.get("client_hq"))
 
         services = payload.get("services")
         if isinstance(services, dict):
@@ -99,7 +117,9 @@ class RFPClassification(BaseModel):
             payload["services"] = normalized_services
 
         volumes = payload.get("requested_volumes")
-        if isinstance(volumes, str):
+        if volumes is None:
+            payload["requested_volumes"] = {}
+        elif isinstance(volumes, str):
             payload["requested_volumes"] = {"general": volumes}
         elif isinstance(volumes, dict):
             payload["requested_volumes"] = {
@@ -140,6 +160,7 @@ class RFPClassification(BaseModel):
     is_valid_rfp: bool
     discard_reason: str | None = None
     client_name: str | None = None
+    scope: str | None = None
     client_hq: Literal["Espa\u00f1a", "Miami/EE. UU."] | None = None
     services: list[DepartmentId] = Field(default_factory=list)
     requested_volumes: dict[str, str | None] = Field(default_factory=dict)

@@ -5,6 +5,7 @@ ALTER TABLE rfp_tickets ADD COLUMN IF NOT EXISTS discarded_reason TEXT;
 ALTER TABLE rfp_tickets ADD CONSTRAINT rfp_tickets_status_check
     CHECK (status IN ('analizando', 'descartado', 'analisis_completo', 'error'));
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS client_name VARCHAR;
+ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS scope TEXT;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS client_hq VARCHAR;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS currency VARCHAR;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS services TEXT;
