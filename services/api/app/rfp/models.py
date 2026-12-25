@@ -16,6 +16,7 @@ class Ticket(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utc_now, nullable=False)
     failure_reason: str | None = Field(default=None, sa_type=Text)
     discarded_reason: str | None = Field(default=None, sa_type=Text)
+    part2_task_id: str | None = Field(default=None, sa_type=String)
 
 
 class RFPMetadata(SQLModel, table=True):
@@ -50,6 +51,10 @@ class DepartmentSection(SQLModel, table=True):
     status: str = Field(default="pendiente", sa_type=String, nullable=False)
     key_aspects: str | None = Field(default=None, sa_type=Text)
     missing_information: str | None = Field(default=None, sa_type=Text)
+    iteration_count: int = Field(default=0, nullable=False)
+    evaluation_results: str | None = Field(default=None, sa_type=Text)
+    draft_history: str | None = Field(default=None, sa_type=Text)
+    open_questions: str | None = Field(default=None, sa_type=Text)
 
 
 class RFPHandoff(SQLModel, table=True):

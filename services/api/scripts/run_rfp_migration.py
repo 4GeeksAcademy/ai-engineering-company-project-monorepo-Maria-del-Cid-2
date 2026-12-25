@@ -31,6 +31,7 @@ def main() -> None:
                     "rfp_tickets": {
                         "failure_reason": "TEXT",
                         "discarded_reason": "TEXT",
+                        "part2_task_id": "VARCHAR",
                     },
                     "rfp_metadata": {
                         "client_name": "VARCHAR",
@@ -46,6 +47,10 @@ def main() -> None:
                     "rfp_department_sections": {
                         "key_aspects": "TEXT",
                         "missing_information": "TEXT",
+                        "iteration_count": "INTEGER NOT NULL DEFAULT 0",
+                        "evaluation_results": "TEXT",
+                        "draft_history": "TEXT",
+                        "open_questions": "TEXT",
                     },
                 }
                 for table_name, columns in additions.items():
@@ -62,7 +67,12 @@ def main() -> None:
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_rfp_department_ticket "
                     "ON rfp_department_sections(ticket_id, department)"
                 ))
-                allowed = "'analizando', 'descartado', 'analisis_completo', 'error'"
+                allowed = (
+                    "'analizando', 'descartado', 'analisis_completo', 'error', "
+                    "'generando_borrador', 'en_evaluación', 'needs_human_review', 'borrador_listo'"
+                )
+                connection.execute(text("DROP TRIGGER IF EXISTS rfp_tickets_valid_status_insert"))
+                connection.execute(text("DROP TRIGGER IF EXISTS rfp_tickets_valid_status_update"))
                 connection.execute(text(
                     "CREATE TRIGGER IF NOT EXISTS rfp_tickets_valid_status_insert "
                     f"BEFORE INSERT ON rfp_tickets WHEN NEW.status NOT IN ({allowed}) "
@@ -77,11 +87,12 @@ def main() -> None:
 
         if engine.dialect.name != "postgresql":
             raise SystemExit("DATABASE_URL must use PostgreSQL or SQLite")
-        sql = Path(__file__).parent.joinpath("migrations", "005_rfp_processing.sql").read_text(encoding="utf-8")
         with engine.begin() as connection:
-            for statement in sql.replace("BEGIN;", "").replace("COMMIT;", "").split(";"):
-                if statement.strip():
-                    connection.execute(text(statement))
+            for migration_name in ("005_rfp_processing.sql", "006_rfp_drafting.sql"):
+                sql = Path(__file__).parent.joinpath("migrations", migration_name).read_text(encoding="utf-8")
+                for statement in sql.replace("BEGIN;", "").replace("COMMIT;", "").split(";"):
+                    if statement.strip():
+                        connection.execute(text(statement))
     finally:
         engine.dispose()
 

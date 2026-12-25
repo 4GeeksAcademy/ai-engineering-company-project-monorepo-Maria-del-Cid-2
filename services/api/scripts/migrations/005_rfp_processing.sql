@@ -3,7 +3,10 @@ ALTER TABLE rfp_tickets DROP CONSTRAINT IF EXISTS rfp_tickets_status_check;
 ALTER TABLE rfp_tickets ADD COLUMN IF NOT EXISTS failure_reason TEXT;
 ALTER TABLE rfp_tickets ADD COLUMN IF NOT EXISTS discarded_reason TEXT;
 ALTER TABLE rfp_tickets ADD CONSTRAINT rfp_tickets_status_check
-    CHECK (status IN ('analizando', 'descartado', 'analisis_completo', 'error'));
+    CHECK (status IN (
+        'analizando', 'descartado', 'analisis_completo', 'error',
+        'generando_borrador', 'en_evaluación', 'needs_human_review', 'borrador_listo'
+    ));
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS client_name VARCHAR;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS scope TEXT;
 ALTER TABLE rfp_metadata ADD COLUMN IF NOT EXISTS client_hq VARCHAR;

@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.auth.dependencies import get_current_user
@@ -30,6 +30,11 @@ class DepartmentOut(BaseModel):
     status: str
     key_aspects: dict[str, str | None] | None = None
     missing_information: list[str] | None = None
+    content: str | None = None
+    iteration_count: int = 0
+    evaluation_results: list[dict[str, object]] = Field(default_factory=list)
+    draft_history: list[dict[str, object]] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)
 
 
 class MetadataOut(BaseModel):
@@ -125,7 +130,18 @@ def get_ticket(ticket_id: str, session: Session = Depends(get_session)):
         status=ticket.status,
         created_at=ticket.created_at,
         metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, scope=metadata.scope, deadline=metadata.deadline, client_hq=metadata.client_hq, currency=metadata.currency, services=services, requested_volumes=requested_volumes, reference_budget=metadata.reference_budget, readability_metrics=json.loads(metadata.readability_metrics) if metadata.readability_metrics else None),
-        departments=[DepartmentOut(department=d.department, section=d.section, status=d.status, key_aspects=json.loads(d.key_aspects) if d.key_aspects else None, missing_information=json.loads(d.missing_information) if d.missing_information else None) for d in departments],
+        departments=[DepartmentOut(
+            department=d.department,
+            section=d.section,
+            status=d.status,
+            key_aspects=json.loads(d.key_aspects) if d.key_aspects else None,
+            missing_information=json.loads(d.missing_information) if d.missing_information else None,
+            content=d.content,
+            iteration_count=d.iteration_count,
+            evaluation_results=json.loads(d.evaluation_results) if d.evaluation_results else [],
+            draft_history=json.loads(d.draft_history) if d.draft_history else [],
+            open_questions=json.loads(d.open_questions) if d.open_questions else [],
+        ) for d in departments],
         discarded_reason=ticket.discarded_reason,
         failure_reason=ticket.failure_reason,
         sales_synthesis=sales_synthesis,

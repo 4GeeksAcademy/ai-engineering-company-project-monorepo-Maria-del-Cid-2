@@ -45,6 +45,15 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
         if ticket is None or metadata is None:
             logger.error("RFP ticket or metadata missing: ticket_id=%s", ticket_id)
             return {"ticket_id": ticket_id, "status": "error"}
+        if ticket.status in {
+            "descartado",
+            "analisis_completo",
+            "generando_borrador",
+            "en_evaluación",
+            "needs_human_review",
+            "borrador_listo",
+        }:
+            return {"ticket_id": ticket_id, "status": ticket.status, "skipped": "already_processed"}
         try:
             pdf_path = Path(metadata.storage_path)
             markdown = pdf_to_markdown(pdf_path)
@@ -162,6 +171,15 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                 existing.payload = json.dumps(handoff, ensure_ascii=False)
             session.add(existing)
             _transition(session, ticket, "analisis_completo")
+            # Part 2 consumes the persisted synthesis handoff; it never reads the PDF.
+            try:
+                from app.tasks.rfp_drafting import draft_rfp_task
+
+                draft_rfp_task.apply_async(args=[ticket_id])
+            except Exception:
+                # Preserve the completed Part 1 ticket and handoff if Redis is
+                # temporarily unavailable. The failure is visible in worker logs.
+                logger.exception("RFP Part 2 could not be queued: ticket_id=%s", ticket_id)
             return {"ticket_id": ticket_id, "status": "analisis_completo"}
         except Exception:
             session.rollback()
