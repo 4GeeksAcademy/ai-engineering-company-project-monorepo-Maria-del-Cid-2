@@ -133,7 +133,88 @@ docker compose --env-file .env up -d --force-recreate backend
 
 No hace falta recrear el resto del stack para ese cambio.
 
-## 5. Opciones y pruebas específicas
+## 5. Habilitar la gestión de RFPs
+
+El Compose principal incluye el backoffice, el endpoint RFP del backend y el worker `rfp-worker`, pero la base de datos de la aplicación debe tener primero el esquema base de RFP y después la migración de procesamiento. Sigue estos pasos antes de cargar PDFs:
+
+1. Comprueba que `DATABASE_URL` en `.env` apunta a la **base de datos local/de desarrollo correcta** y que esa base está accesible desde el host. No uses la base de reporting ni una base de producción. No imprimas ni compartas la URL ni sus credenciales.
+2. Asegúrate de que el esquema base está aplicado. La migración base está en `services/api/scripts/migrations/004_create_rfp_intake.sql`; la migración de procesamiento no crea por sí sola todas las tablas base. Si aún no está aplicada y tienes `psql` instalado, ejecútala desde la raíz:
+
+```powershell
+$env:DATABASE_URL = (Get-Content .env | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1) -replace '^DATABASE_URL=', ''
+if (-not $env:DATABASE_URL) { throw 'DATABASE_URL no está configurada en .env' }
+psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f services/api/scripts/migrations/004_create_rfp_intake.sql
+Remove-Item Env:DATABASE_URL
+```
+
+Este bloque carga la URL en una variable de proceso sin imprimirla. Si el esquema base ya está aplicado, no repitas este paso. Comprueba que es el destino local correcto antes de continuar.
+3. Aplica la migración de procesamiento desde la raíz del repositorio:
+
+```powershell
+Push-Location services/api
+try {
+    uv run --env-file ..\\..\\.env python scripts/run_rfp_migration.py
+}
+finally {
+    Pop-Location
+}
+```
+
+El script lee `DATABASE_URL` del `.env` y aplica `005_rfp_processing.sql` en PostgreSQL (o crea/amplía las tablas RFP en SQLite). La migración es idempotente; aun así, verifica cuidadosamente el destino antes de ejecutarla. No la ejecutes contra producción.
+
+4. Arranca o actualiza los servicios que intervienen en RFP:
+
+```powershell
+docker compose --env-file .env up -d --build backend interfaces redis rfp-worker
+```
+
+Si el stack principal ya está levantado, este comando recrea lo necesario con la imagen actual; los demás servicios pueden seguir funcionando. Revisa el estado y los logs del worker:
+
+```powershell
+docker compose ps backend interfaces redis rfp-worker
+docker compose logs --tail 100 backend rfp-worker
+```
+
+Abre el backoffice en `http://localhost:<BACKOFFICE_PORT>` y prueba con un PDF autorizado o ficticio. Para el flujo completo también se necesitan las credenciales y configuración del proveedor de modelos que espera la API; los errores de conexión/configuración se pueden revisar en los logs, sin compartir secretos, PDFs ni texto extraído. No uses documentos de clientes sin autorización.
+
+5. Ejecuta las pruebas de regresión RFP después de cambiar el clasificador, sus esquemas o los workers. Desde la raíz del repositorio:
+
+```powershell
+python -m pytest services/api/tests/test_rfp_schemas.py services/api/tests/test_rfp_department_aliases.py services/api/tests/test_rfp_sales_synthesis.py services/api/tests/test_rfp_processing.py -q
+```
+
+Si prefieres usar el entorno virtual de la API (si ya está creado):
+
+```powershell
+services/api/.venv/Scripts/python.exe -m pytest services/api/tests/test_rfp_schemas.py services/api/tests/test_rfp_department_aliases.py services/api/tests/test_rfp_sales_synthesis.py services/api/tests/test_rfp_processing.py -q
+```
+
+Estas pruebas cubren normalización de respuestas del clasificador, alias de departamentos, volúmenes, síntesis para Ventas y procesamiento.
+
+6. Para volver a iniciar RFP sin reconstruir imágenes (por ejemplo, tras detener servicios y sin cambios de código):
+
+```powershell
+docker compose --env-file .env up -d backend interfaces redis rfp-worker
+```
+
+Si has cambiado el código y quieres que los contenedores recojan esos cambios, reconstruye y arranca:
+
+```powershell
+docker compose --env-file .env up -d --build backend interfaces redis rfp-worker
+```
+
+Verifica estado y logs:
+
+```powershell
+docker compose ps backend interfaces redis rfp-worker
+docker compose logs --tail 100 backend rfp-worker
+```
+
+Para preservar datos, no uses `docker compose down -v` (elimina volúmenes). Si necesitas detener el stack, usa `docker compose down` sin `-v`.
+
+Para detalles sobre el ciclo de vida, validaciones y pruebas específicas, consulta [`RFP_INTAKE_OPERATIONS.es.md`](./RFP_INTAKE_OPERATIONS.es.md).
+
+## 6. Opciones y pruebas específicas
 
 ### Qdrant
 
@@ -183,7 +264,7 @@ La guía ampliada y las precauciones están en [`services/PHASE3_OPERATIONS.md`]
 
 Usa [`LOCAL_MCP_TESTING.es.md`](./LOCAL_MCP_TESTING.es.md) para los pasos ordenados, variables locales requeridas, aprovisionamiento de identidades, arranque del servidor MCP, prueba con el ticket ficticio y diagnóstico. Esa guía utiliza Keycloak `8081`, API aislada `8002` y MCP `8080`; no son los puertos de un despliegue productivo.
 
-## 6. Parar servicios
+## 7. Parar servicios
 
 Detener contenedores sin eliminar volúmenes:
 
@@ -205,6 +286,6 @@ docker compose -f docker-compose.mcp.yml --env-file .env.mcp.local stop
 
 El MCP del host se detiene con `Ctrl+C` en la ventana donde está ejecutándose. El Compose aislado de pruebas se detiene siguiendo [`LOCAL_MCP_TESTING.es.md`](./LOCAL_MCP_TESTING.es.md).
 
-## 7. Límites y mantenimiento de esta guía
+## 8. Límites y mantenimiento de esta guía
 
 El stack y los puertos pueden cambiar: confirma siempre los mapeos vigentes en `docker-compose.yml`, `docker-compose.mcp.yml` y `docker-compose.mcp-test.yml`, así como los valores no secretos del `.env` local. Esta guía cubre las opciones locales declaradas en Compose; no sustituye las instrucciones de configuración de proveedores externos, secretos, migraciones ni despliegue.
