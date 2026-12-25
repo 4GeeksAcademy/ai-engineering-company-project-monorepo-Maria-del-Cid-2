@@ -127,9 +127,14 @@ def test_detail_exposes_persisted_department_aspects_and_sales_handoff(rfp_clien
             ticket_id=ticket_id,
             department="seleccion",
             section="Resumen del workstream",
-            status="completo",
+            status="needs_human_review",
             key_aspects='{"roles":"3 perfiles solicitados"}',
             missing_information='["Ubicación del equipo"]',
+            content="Borrador persistido para revisión.",
+            iteration_count=3,
+            evaluation_results='[{"overall_pass":false,"feedback_for_generator":"Aclara el alcance."}]',
+            draft_history='[{"iteration":3,"content":"Borrador persistido para revisión."}]',
+            open_questions='["Confirmar ubicación"]',
         ))
         session.add(RFPHandoff(
             ticket_id=ticket_id,
@@ -144,6 +149,12 @@ def test_detail_exposes_persisted_department_aspects_and_sales_handoff(rfp_clien
     body = detail.json()
     assert body["departments"][0]["key_aspects"] == {"roles": "3 perfiles solicitados"}
     assert body["departments"][0]["missing_information"] == ["Ubicación del equipo"]
+    assert body["departments"][0]["status"] == "needs_human_review"
+    assert body["departments"][0]["content"] == "Borrador persistido para revisión."
+    assert body["departments"][0]["iteration_count"] == 3
+    assert body["departments"][0]["evaluation_results"][0]["overall_pass"] is False
+    assert body["departments"][0]["draft_history"][0]["iteration"] == 3
+    assert body["departments"][0]["open_questions"] == ["Confirmar ubicación"]
     assert body["sales_synthesis"] == {
         "requested_summary": "Solicitan tres perfiles",
         "questions_for_sales": ["¿Cuál es la sede?"],

@@ -27,6 +27,7 @@ def test_sqlite_migration_is_idempotent_and_adds_processing_schema(tmp_path, mon
         connection.execute(text("DROP TABLE rfp_handoffs"))
         connection.execute(text("ALTER TABLE rfp_tickets DROP COLUMN failure_reason"))
         connection.execute(text("ALTER TABLE rfp_tickets DROP COLUMN discarded_reason"))
+        connection.execute(text("ALTER TABLE rfp_tickets DROP COLUMN part2_task_id"))
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN client_hq"))
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN scope"))
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN currency"))
@@ -38,6 +39,10 @@ def test_sqlite_migration_is_idempotent_and_adds_processing_schema(tmp_path, mon
         connection.execute(text("ALTER TABLE rfp_metadata DROP COLUMN client_name"))
         connection.execute(text("ALTER TABLE rfp_department_sections DROP COLUMN key_aspects"))
         connection.execute(text("ALTER TABLE rfp_department_sections DROP COLUMN missing_information"))
+        connection.execute(text("ALTER TABLE rfp_department_sections DROP COLUMN iteration_count"))
+        connection.execute(text("ALTER TABLE rfp_department_sections DROP COLUMN evaluation_results"))
+        connection.execute(text("ALTER TABLE rfp_department_sections DROP COLUMN draft_history"))
+        connection.execute(text("ALTER TABLE rfp_department_sections DROP COLUMN open_questions"))
     engine.dispose()
 
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database}")
@@ -52,12 +57,21 @@ def test_sqlite_migration_is_idempotent_and_adds_processing_schema(tmp_path, mon
     assert {"failure_reason", "discarded_reason"}.issubset(
         {column["name"] for column in inspector.get_columns("rfp_tickets")}
     )
+    assert "part2_task_id" in {column["name"] for column in inspector.get_columns("rfp_tickets")}
     assert {"client_hq", "scope", "currency", "services", "requested_volumes", "reference_budget", "markdown_path", "readability_metrics"}.issubset(
         {column["name"] for column in inspector.get_columns("rfp_metadata")}
     )
     assert {"key_aspects", "missing_information"}.issubset(
         {column["name"] for column in inspector.get_columns("rfp_department_sections")}
     )
+    assert {"iteration_count", "evaluation_results", "draft_history", "open_questions"}.issubset(
+        {column["name"] for column in inspector.get_columns("rfp_department_sections")}
+    )
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO rfp_tickets (id, status, created_by, created_at, updated_at) "
+            "VALUES ('part2-ticket', 'needs_human_review', '42', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
     engine.dispose()
 
 

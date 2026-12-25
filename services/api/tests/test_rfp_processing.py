@@ -11,6 +11,7 @@ from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.rfp.schemas import DepartmentKeyAspects, RFPClassification, SalesSynthesis
 from app.rfp.processing import measure_readability
 from app.tasks import rfp_intake
+from app.tasks import rfp_drafting
 
 
 @pytest.fixture
@@ -30,6 +31,7 @@ def rfp_db(tmp_path, monkeypatch):
 
 def test_valid_rfp_persists_metadata_aspects_synthesis_handoff_and_completed_status(rfp_db, monkeypatch):
     engine, _ = rfp_db
+    monkeypatch.setattr(rfp_drafting.draft_rfp_task, "apply_async", lambda **_kwargs: None)
     classification = RFPClassification(
         is_valid_rfp=True,
         client_name="Acme",
