@@ -4,13 +4,15 @@ import json
 import logging
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from threading import Lock
 from typing import Any
 
 from sqlmodel import Session, select
 
 from app.celery_app import celery_app
-from app.inventory.database import get_engine
+from app.rfp.database import get_rfp_engine
 from app.rfp.evaluation import EvaluationResult, evaluate_section
 from app.rfp.generation import (
     generate_capacitacion_section,
@@ -56,7 +58,7 @@ def _max_iterations() -> int:
 
 
 def _load_handoff(ticket_id: str) -> tuple[dict[str, object], dict[str, object]]:
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         ticket = session.get(Ticket, ticket_id)
         handoff_row = session.get(RFPHandoff, ticket_id)
         metadata_row = session.get(RFPMetadata, ticket_id)
@@ -79,7 +81,7 @@ def _load_handoff(ticket_id: str) -> tuple[dict[str, object], dict[str, object]]
 
 def _claim(ticket_id: str, task_id: str, retries: int) -> tuple[str, bool]:
     """Claim a ticket once; retries for this Celery task can resume saved progress."""
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         ticket = session.exec(
             select(Ticket).where(Ticket.id == ticket_id).with_for_update()
         ).first()
@@ -108,7 +110,7 @@ def _claim(ticket_id: str, task_id: str, retries: int) -> tuple[str, bool]:
 
 
 def _set_ticket_status(ticket_id: str, status: str, *, failure_reason: str | None = None) -> None:
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         ticket = session.get(Ticket, ticket_id)
         if ticket is None:
             raise ValueError("No existe el ticket de RFP")
@@ -120,7 +122,7 @@ def _set_ticket_status(ticket_id: str, status: str, *, failure_reason: str | Non
 
 
 def _get_section(ticket_id: str, department_id: DepartmentId) -> DepartmentSection | None:
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         return session.exec(
             select(DepartmentSection).where(
                 DepartmentSection.ticket_id == ticket_id,
@@ -135,7 +137,7 @@ def _persist_draft(
     content: str,
     open_questions: list[str],
 ) -> DepartmentSection:
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         section = session.exec(
             select(DepartmentSection).where(
                 DepartmentSection.ticket_id == ticket_id,
@@ -171,7 +173,7 @@ def _persist_evaluation(
     *,
     section_status: str,
 ) -> None:
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         section = session.exec(
             select(DepartmentSection).where(
                 DepartmentSection.ticket_id == ticket_id,
@@ -219,7 +221,7 @@ def _persist_part2_handoff(
     ticket_status: str,
     active_departments: list[str],
 ) -> None:
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         handoff = session.get(RFPHandoff, ticket_id)
         sections = session.exec(
             select(DepartmentSection).where(
@@ -278,27 +280,50 @@ def draft_rfp_task(self, ticket_id: str) -> dict[str, str]:
         if not active_workstreams:
             raise ValueError("El handoff no contiene departamentos válidos")
 
+        # Create missing rows before fan-out so first-time inserts stay serialized
+        # when the local development database is SQLite.
         for workstream in active_workstreams:
             department_id = workstream["department_id"]
+            if _get_section(ticket_id, department_id) is None:  # type: ignore[arg-type]
+                with Session(get_rfp_engine()) as session:
+                    session.add(DepartmentSection(ticket_id=ticket_id, department=department_id))
+                    session.commit()
+
+        state_lock = Lock()
+        write_lock = Lock()
+        phases: dict[str, str] = {}
+        for workstream in active_workstreams:
+            department_id = str(workstream["department_id"])
             section = _get_section(ticket_id, department_id)  # type: ignore[arg-type]
-            if section is not None and section.status in _FINAL_STATES:
-                continue
+            phases[department_id] = "terminado" if section and section.status in _FINAL_STATES else "generando"
+
+        def set_phase(department_id: str, phase: str) -> None:
+            with state_lock:
+                phases[department_id] = phase
+                if "evaluando" in phases.values():
+                    with write_lock:
+                        _set_ticket_status(ticket_id, "en_evaluación")
+                elif "generando" in phases.values():
+                    with write_lock:
+                        _set_ticket_status(ticket_id, "generando_borrador")
+
+        def process_workstream(workstream: dict[str, object]) -> None:
+            department_id = workstream["department_id"]
             generator = _GENERATORS[department_id]  # type: ignore[index]
             while True:
                 section = _get_section(ticket_id, department_id)  # type: ignore[arg-type]
                 if section is None:
-                    with Session(get_engine()) as session:
-                        section = DepartmentSection(ticket_id=ticket_id, department=department_id)
-                        session.add(section)
-                        session.commit()
-                        session.refresh(section)
+                    raise ValueError("No se pudo preparar la sección departamental")
+                if section.status in _FINAL_STATES:
+                    set_phase(str(department_id), "terminado")
+                    return
                 history = _read_json(section.draft_history, [])
                 if not isinstance(history, list):
                     history = []
                 last_entry = history[-1] if history else None
                 last_eval = last_entry.get("evaluation_result") if isinstance(last_entry, dict) else None
                 if last_entry is not None and last_eval is None:
-                    _set_ticket_status(ticket_id, "en_evaluación")
+                    set_phase(str(department_id), "evaluando")
                     evaluation = evaluate_section(
                         str(section.id),
                         department_id,  # type: ignore[arg-type]
@@ -312,47 +337,65 @@ def draft_rfp_task(self, ticket_id: str) -> dict[str, str]:
                         next_status = "needs_human_review"
                     else:
                         next_status = "en_evaluación"
-                    _persist_evaluation(
-                        ticket_id,
-                        department_id,  # type: ignore[arg-type]
-                        evaluation,
-                        section_status=next_status,
-                    )
+                    with write_lock:
+                        _persist_evaluation(
+                            ticket_id,
+                            department_id,  # type: ignore[arg-type]
+                            evaluation,
+                            section_status=next_status,
+                        )
                     if evaluation.overall_pass or next_status == "needs_human_review":
-                        break
+                        set_phase(str(department_id), "terminado")
+                        return
                     continue
 
                 if section.iteration_count >= max_iterations:
-                    with Session(get_engine()) as session:
-                        latest = session.exec(
-                            select(DepartmentSection).where(
-                                DepartmentSection.ticket_id == ticket_id,
-                                DepartmentSection.department == department_id,
-                            )
-                        ).first()
-                        if latest is not None:
-                            latest.status = "needs_human_review"
-                            session.add(latest)
-                            session.commit()
-                    break
+                    with write_lock:
+                        with Session(get_rfp_engine()) as session:
+                            latest = session.exec(
+                                select(DepartmentSection).where(
+                                    DepartmentSection.ticket_id == ticket_id,
+                                    DepartmentSection.department == department_id,
+                                )
+                            ).first()
+                            if latest is not None:
+                                latest.status = "needs_human_review"
+                                session.add(latest)
+                                session.commit()
+                    set_phase(str(department_id), "terminado")
+                    return
 
                 feedback = ""
                 evaluations = _read_json(section.evaluation_results, [])
                 if isinstance(evaluations, list) and evaluations:
                     feedback = str(evaluations[-1].get("feedback_for_generator") or "")
-                _set_ticket_status(ticket_id, "generando_borrador")
+                set_phase(str(department_id), "generando")
                 generated = generator(handoff, feedback_for_generator=feedback or None)
-                _persist_draft(
-                    ticket_id,
-                    department_id,  # type: ignore[arg-type]
-                    generated.content,
-                    generated.open_questions,
-                )
-                _set_ticket_status(ticket_id, "en_evaluación")
+                with write_lock:
+                    _persist_draft(
+                        ticket_id,
+                        department_id,  # type: ignore[arg-type]
+                        generated.content,
+                        generated.open_questions,
+                    )
+
+        failures: list[Exception] = []
+        with ThreadPoolExecutor(
+            max_workers=len(active_workstreams),
+            thread_name_prefix="rfp-department",
+        ) as executor:
+            futures = [executor.submit(process_workstream, workstream) for workstream in active_workstreams]
+            for future in as_completed(futures):
+                try:
+                    future.result()
+                except Exception as exc:
+                    failures.append(exc)
+        if failures:
+            raise failures[0]
 
         active_departments = [str(item["department_id"]) for item in active_workstreams]
         sections = []
-        with Session(get_engine()) as session:
+        with Session(get_rfp_engine()) as session:
             sections = session.exec(
                 select(DepartmentSection).where(
                     DepartmentSection.ticket_id == ticket_id,
@@ -369,7 +412,7 @@ def draft_rfp_task(self, ticket_id: str) -> dict[str, str]:
         logger.exception("RFP Part 2 failed: ticket_id=%s", ticket_id)
         if self.request.retries < _TECHNICAL_RETRIES:
             raise self.retry(exc=exc, countdown=min(30 * (2 ** self.request.retries), 300))
-        with Session(get_engine()) as session:
+        with Session(get_rfp_engine()) as session:
             ticket = session.get(Ticket, ticket_id)
             if ticket is not None:
                 ticket.status = "error"

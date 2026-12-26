@@ -1,4 +1,5 @@
 import json
+from threading import Barrier
 from types import SimpleNamespace
 
 import pytest
@@ -33,7 +34,7 @@ def drafting_db(monkeypatch):
         ))
         session.add(RFPHandoff(ticket_id="ticket-draft", payload=json.dumps(handoff)))
         session.commit()
-    monkeypatch.setattr(rfp_drafting, "get_engine", lambda: engine)
+    monkeypatch.setattr(rfp_drafting, "get_rfp_engine", lambda: engine)
     yield engine
     engine.dispose()
 
@@ -128,3 +129,53 @@ def test_iteration_limit_preserves_last_draft_evaluation_and_part3_handoff(draft
         assert part2_section["content"] == section.content
         assert part2_section["evaluation_result"]["overall_pass"] is False
         assert len(part2_section["draft_history"]) == 2
+
+
+def test_departments_generate_and_evaluate_independently_in_parallel(drafting_db, monkeypatch):
+    barrier = Barrier(2)
+    with Session(drafting_db) as session:
+        handoff = session.get(RFPHandoff, "ticket-draft")
+        payload = json.loads(handoff.payload)
+        payload["workstreams"].append({
+            "department_id": "capacitacion",
+            "key_aspects": {"programas": "formación de liderazgo"},
+        })
+        handoff.payload = json.dumps(payload)
+        session.commit()
+
+    def generator_for(department_id):
+        def generate(_handoff, *, feedback_for_generator=None):
+            barrier.wait(timeout=3)
+            return DepartmentDraft(
+                department_id=department_id,
+                content=f"Propuesta para {department_id}. Alcance y detalles pendientes de confirmación.",
+                open_questions=[],
+                knowledge_context_used=[],
+            )
+        return generate
+
+    monkeypatch.setitem(rfp_drafting._GENERATORS, "seleccion", generator_for("seleccion"))
+    monkeypatch.setitem(rfp_drafting._GENERATORS, "capacitacion", generator_for("capacitacion"))
+
+    def evaluate(section_id, department_id, *_args):
+        return EvaluationResult(
+            section_id=section_id,
+            department_id=department_id,
+            readability=ReadabilityResult(passed=True, score=90, details={}),
+            relevance=RelevanceResult(passed=True, missing_aspects=[]),
+            compliance=ComplianceResult(passed=True, rule_ids=[], violations=[]),
+            overall_pass=True,
+            feedback_for_generator="",
+        )
+
+    monkeypatch.setattr(rfp_drafting, "evaluate_section", evaluate)
+
+    result = rfp_drafting.draft_rfp_task.run("ticket-draft")
+
+    assert result["status"] == "borrador_listo"
+    with Session(drafting_db) as session:
+        sections = session.exec(
+            select(DepartmentSection).where(DepartmentSection.ticket_id == "ticket-draft")
+        ).all()
+        assert {section.department for section in sections} == {"seleccion", "capacitacion"}
+        assert all(section.status == "borrador_listo" for section in sections)
