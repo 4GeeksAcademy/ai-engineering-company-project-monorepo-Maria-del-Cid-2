@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User, UserRole
-from app.inventory.database import get_session
+from app.rfp.database import get_rfp_session
 from app.main import app
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.tasks.rfp_intake import intake_rfp_task
@@ -38,11 +38,11 @@ def rfp_client(tmp_path, monkeypatch):
     monkeypatch.setattr("app.rfp.router.get_pdf_storage_dir", lambda: tmp_path / "raw")
     monkeypatch.setattr(intake_rfp_task, "apply_async", Mock())
     app.dependency_overrides[get_current_user] = lambda: FAKE_USER
-    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_rfp_session] = override_session
     with TestClient(app) as client:
         yield client, tmp_path / "raw"
     app.dependency_overrides.pop(get_current_user, None)
-    app.dependency_overrides.pop(get_session, None)
+    app.dependency_overrides.pop(get_rfp_session, None)
     engine.dispose()
 
 
@@ -117,7 +117,7 @@ def test_detail_exposes_persisted_department_aspects_and_sales_handoff(rfp_clien
     ticket_id = response.json()["id"]
 
     # Write through the same test database supplied by the overridden dependency.
-    session_dependency = app.dependency_overrides[get_session]()
+    session_dependency = app.dependency_overrides[get_rfp_session]()
     session = next(session_dependency)
     try:
         metadata = session.get(RFPMetadata, ticket_id)
@@ -127,9 +127,14 @@ def test_detail_exposes_persisted_department_aspects_and_sales_handoff(rfp_clien
             ticket_id=ticket_id,
             department="seleccion",
             section="Resumen del workstream",
-            status="completo",
+            status="needs_human_review",
             key_aspects='{"roles":"3 perfiles solicitados"}',
             missing_information='["Ubicación del equipo"]',
+            content="Borrador persistido para revisión.",
+            iteration_count=3,
+            evaluation_results='[{"overall_pass":false,"feedback_for_generator":"Aclara el alcance."}]',
+            draft_history='[{"iteration":3,"content":"Borrador persistido para revisión."}]',
+            open_questions='["Confirmar ubicación"]',
         ))
         session.add(RFPHandoff(
             ticket_id=ticket_id,
@@ -144,6 +149,12 @@ def test_detail_exposes_persisted_department_aspects_and_sales_handoff(rfp_clien
     body = detail.json()
     assert body["departments"][0]["key_aspects"] == {"roles": "3 perfiles solicitados"}
     assert body["departments"][0]["missing_information"] == ["Ubicación del equipo"]
+    assert body["departments"][0]["status"] == "needs_human_review"
+    assert body["departments"][0]["content"] == "Borrador persistido para revisión."
+    assert body["departments"][0]["iteration_count"] == 3
+    assert body["departments"][0]["evaluation_results"][0]["overall_pass"] is False
+    assert body["departments"][0]["draft_history"][0]["iteration"] == 3
+    assert body["departments"][0]["open_questions"] == ["Confirmar ubicación"]
     assert body["sales_synthesis"] == {
         "requested_summary": "Solicitan tres perfiles",
         "questions_for_sales": ["¿Cuál es la sede?"],

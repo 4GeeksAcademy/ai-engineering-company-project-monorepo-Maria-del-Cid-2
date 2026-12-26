@@ -6,12 +6,12 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
-from app.inventory.database import get_session
+from app.rfp.database import get_rfp_session
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.tasks.rfp_intake import intake_rfp_task
 
@@ -30,6 +30,11 @@ class DepartmentOut(BaseModel):
     status: str
     key_aspects: dict[str, str | None] | None = None
     missing_information: list[str] | None = None
+    content: str | None = None
+    iteration_count: int = 0
+    evaluation_results: list[dict[str, object]] = Field(default_factory=list)
+    draft_history: list[dict[str, object]] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)
 
 
 class MetadataOut(BaseModel):
@@ -38,6 +43,7 @@ class MetadataOut(BaseModel):
     size_bytes: int
     title: str | None
     buyer: str | None
+    scope: str | None = None
     deadline: object | None
     client_hq: str | None = None
     currency: str | None = None
@@ -60,7 +66,7 @@ class TicketOut(BaseModel):
 
 
 @router.post("/tickets", status_code=status.HTTP_202_ACCEPTED)
-async def create_ticket(file: UploadFile = File(...), current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+async def create_ticket(file: UploadFile = File(...), current_user: User = Depends(get_current_user), session: Session = Depends(get_rfp_session)):
     if not file.filename or Path(file.filename).suffix.lower() != ".pdf":
         raise HTTPException(400, "Se requiere un archivo .pdf")
     if file.content_type not in ("application/pdf", "application/octet-stream"):
@@ -105,7 +111,7 @@ async def create_ticket(file: UploadFile = File(...), current_user: User = Depen
 
 
 @router.get("/tickets/{ticket_id}", response_model=TicketOut)
-def get_ticket(ticket_id: str, session: Session = Depends(get_session)):
+def get_ticket(ticket_id: str, session: Session = Depends(get_rfp_session)):
     ticket = session.get(Ticket, ticket_id)
     metadata = session.get(RFPMetadata, ticket_id) if ticket else None
     if not ticket or not metadata:
@@ -123,8 +129,19 @@ def get_ticket(ticket_id: str, session: Session = Depends(get_session)):
         id=ticket.id,
         status=ticket.status,
         created_at=ticket.created_at,
-        metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, deadline=metadata.deadline, client_hq=metadata.client_hq, currency=metadata.currency, services=services, requested_volumes=requested_volumes, reference_budget=metadata.reference_budget, readability_metrics=json.loads(metadata.readability_metrics) if metadata.readability_metrics else None),
-        departments=[DepartmentOut(department=d.department, section=d.section, status=d.status, key_aspects=json.loads(d.key_aspects) if d.key_aspects else None, missing_information=json.loads(d.missing_information) if d.missing_information else None) for d in departments],
+        metadata=MetadataOut(filename=metadata.filename, content_type=metadata.content_type, size_bytes=metadata.size_bytes, title=metadata.title, buyer=metadata.buyer, scope=metadata.scope, deadline=metadata.deadline, client_hq=metadata.client_hq, currency=metadata.currency, services=services, requested_volumes=requested_volumes, reference_budget=metadata.reference_budget, readability_metrics=json.loads(metadata.readability_metrics) if metadata.readability_metrics else None),
+        departments=[DepartmentOut(
+            department=d.department,
+            section=d.section,
+            status=d.status,
+            key_aspects=json.loads(d.key_aspects) if d.key_aspects else None,
+            missing_information=json.loads(d.missing_information) if d.missing_information else None,
+            content=d.content,
+            iteration_count=d.iteration_count,
+            evaluation_results=json.loads(d.evaluation_results) if d.evaluation_results else [],
+            draft_history=json.loads(d.draft_history) if d.draft_history else [],
+            open_questions=json.loads(d.open_questions) if d.open_questions else [],
+        ) for d in departments],
         discarded_reason=ticket.discarded_reason,
         failure_reason=ticket.failure_reason,
         sales_synthesis=sales_synthesis,

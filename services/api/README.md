@@ -21,9 +21,11 @@ Resumen del contrato:
 
 - `POST /api/rfp/tickets` recibe un PDF autenticado, crea el ticket y programa el procesamiento asíncrono; responde `202`.
 - `GET /api/rfp/tickets/{ticket_id}` devuelve estado, metadatos, resultados departamentales y handoff.
-- Estados: `analizando`, `descartado`, `analisis_completo`, `error`.
+- Estados: `analizando`, `descartado`, `analisis_completo`, `generando_borrador`, `en_evaluación`, `needs_human_review`, `borrador_listo` y `error`.
 - Celery enruta `nexova.rfp.intake` a la cola dedicada que consume `rfp-worker`.
-- La Parte 1 termina con un handoff estructurado para Ventas; generación/evaluación de propuesta y aprobación/envío al cliente están fuera del alcance actual.
+- Al completar la Parte 1, `rfp-worker` encola `nexova.rfp.draft`. La Parte 2 consume el handoff persistido, genera y evalúa las secciones activas, conserva cada intento y publica el resultado en el endpoint existente.
+- `borrador_listo` indica que todas las secciones pasaron; `needs_human_review` conserva el último borrador y evaluación de las secciones que agotaron el límite. La Parte 3 (aprobación y documento final) sigue fuera del alcance.
+- El almacenamiento RFP usa `RFP_DATABASE_URL` y, si no está definida, `TELEMETRY_DATABASE_URL`; así conserva sin cambios la `DATABASE_URL` de inventario. API y worker comparten ese destino PostgreSQL.
 
 ## Base de conocimiento SDR — Fase 1
 

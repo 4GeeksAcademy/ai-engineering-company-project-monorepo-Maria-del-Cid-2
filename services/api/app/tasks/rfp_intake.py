@@ -9,11 +9,24 @@ from pathlib import Path
 from sqlmodel import Session, select
 
 from app.celery_app import celery_app
-from app.inventory.database import get_engine
+from app.rfp.database import get_rfp_engine
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
-from app.rfp.processing import classify_rfp, measure_readability, pdf_to_markdown, run_department_worker, synthesize_for_sales
+from app.rfp.processing import (
+    DEPARTMENT_INDICATORS,
+    DEPARTMENT_OWNERS,
+    classify_rfp,
+    measure_readability,
+    pdf_to_markdown,
+    run_department_worker,
+    synthesize_for_sales,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def _department_alias_matches(value: object, department: str) -> bool:
+    from app.rfp.schemas import _canonical_department
+    return _canonical_department(value) == department
 
 
 def _transition(session: Session, ticket: Ticket, status: str) -> None:
@@ -26,12 +39,21 @@ def _transition(session: Session, ticket: Ticket, status: str) -> None:
 @celery_app.task(name="nexova.rfp.intake", bind=True, autoretry_for=(), acks_late=True)
 def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
     """Convert, classify, extract department workstreams, synthesize, persist handoff."""
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         ticket = session.get(Ticket, ticket_id)
         metadata = session.get(RFPMetadata, ticket_id)
         if ticket is None or metadata is None:
             logger.error("RFP ticket or metadata missing: ticket_id=%s", ticket_id)
             return {"ticket_id": ticket_id, "status": "error"}
+        if ticket.status in {
+            "descartado",
+            "analisis_completo",
+            "generando_borrador",
+            "en_evaluación",
+            "needs_human_review",
+            "borrador_listo",
+        }:
+            return {"ticket_id": ticket_id, "status": ticket.status, "skipped": "already_processed"}
         try:
             pdf_path = Path(metadata.storage_path)
             markdown = pdf_to_markdown(pdf_path)
@@ -50,6 +72,7 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                 return {"ticket_id": ticket_id, "status": "descartado"}
 
             metadata.client_name = classification.client_name
+            metadata.scope = classification.scope
             metadata.client_hq = classification.client_hq
             metadata.currency = "EUR" if classification.client_hq == "España" else "USD" if classification.client_hq == "Miami/EE. UU." else None
             metadata.buyer = classification.client_name
@@ -68,6 +91,7 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
 
             worker_metadata = {
                 "client_name": classification.client_name,
+                "scope": classification.scope,
                 "client_hq": classification.client_hq,
                 "services": classification.services,
                 "requested_volumes": classification.requested_volumes,
@@ -103,7 +127,17 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                     section = DepartmentSection(ticket_id=ticket_id, department=department)
                 section.status = "extraido"
                 section.key_aspects = json.dumps(result.key_aspects, ensure_ascii=False)
-                section.missing_information = json.dumps(result.missing_information, ensure_ascii=False)
+                missing_information = list(result.missing_information)
+                volume_for_department = next((
+                    value for key, value in classification.requested_volumes.items()
+                    if _department_alias_matches(key, department) and value
+                ), None)
+                if not volume_for_department:
+                    question = "Confirmar con el cliente el volumen/cantidad de este servicio; no est\u00e1 indicado en la RFP."
+                    if question not in missing_information:
+                        missing_information.append(question)
+                section.missing_information = json.dumps(missing_information, ensure_ascii=False)
+                result = result.model_copy(update={"missing_information": missing_information})
                 section.content = "\n".join(extracts) or None
                 session.add(section)
                 department_results.append(result)
@@ -114,6 +148,7 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                 "ticket_id": ticket_id,
                 "metadata": {
                     "client_name": classification.client_name,
+                    "scope": classification.scope,
                     "client_hq": classification.client_hq,
                     "currency": "EUR" if classification.client_hq == "España" else "USD" if classification.client_hq == "Miami/EE. UU." else None,
                     "services": classification.services,
@@ -136,6 +171,15 @@ def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
                 existing.payload = json.dumps(handoff, ensure_ascii=False)
             session.add(existing)
             _transition(session, ticket, "analisis_completo")
+            # Part 2 consumes the persisted synthesis handoff; it never reads the PDF.
+            try:
+                from app.tasks.rfp_drafting import draft_rfp_task
+
+                draft_rfp_task.apply_async(args=[ticket_id])
+            except Exception:
+                # Preserve the completed Part 1 ticket and handoff if Redis is
+                # temporarily unavailable. The failure is visible in worker logs.
+                logger.exception("RFP Part 2 could not be queued: ticket_id=%s", ticket_id)
             return {"ticket_id": ticket_id, "status": "analisis_completo"}
         except Exception:
             session.rollback()

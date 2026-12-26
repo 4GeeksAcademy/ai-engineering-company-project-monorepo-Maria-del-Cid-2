@@ -1,6 +1,6 @@
 # Operación local de RFP Intake
 
-Esta guía describe la recepción, procesamiento y consulta de RFPs PDF de la **Parte 1**. El flujo prepara y persiste un análisis y un handoff estructurado; no genera ni evalúa propuestas comerciales (Parte 2) ni gestiona aprobaciones o envío al cliente (Parte 3).
+Esta guía describe el flujo de RFP de las **Partes 1 y 2**: recepción de PDF, handoff de clasificación, borradores económicos por departamento y evaluación automática. La Parte 3 (aprobaciones humanas y documento final) sigue fuera del alcance.
 
 ## Arquitectura y recorrido
 
@@ -9,7 +9,10 @@ Esta guía describe la recepción, procesamiento y consulta de RFPs PDF de la **
 3. El worker convierte el PDF a Markdown mediante MarkItDown y guarda un `.md` junto al PDF. Antes de invocar modelos calcula señales deterministas de legibilidad: caracteres, palabras, frases, líneas y promedio de palabras por frase.
 4. El clasificador decide si el documento solicita claramente al menos uno de los servicios soportados: `seleccion`, `capacitacion` o `soporte`. Conserva hechos explícitos; no debe completar campos ausentes ni inferir sede, moneda, volúmenes o fechas. Un documento que no califica queda `descartado` con una razón y no pasa a workers departamentales.
 5. Para documentos válidos se ejecutan en paralelo solo los workers de los servicios detectados. Luego se genera una síntesis para Ventas, se persisten metadatos, aspectos clave, información faltante y handoff, y el ticket queda `analisis_completo`.
-6. Los fallos técnicos dejan el ticket en `error` con mensaje genérico visible; los detalles técnicos se registran en logs del worker asociados al `ticket_id`.
+6. Al persistir el handoff, el worker encola la tarea `nexova.rfp.draft` en la misma cola dedicada. Parte 2 toma el `ticket_id` y el payload guardado; los generadores no vuelven a leer el PDF.
+7. Parte 2 genera y evalúa los workstreams activos en paralelo, con un ciclo independiente por departamento. Dentro de cada sección, legibilidad, pertinencia y cumplimiento también se evalúan en paralelo. Una sección fallida vuelve solo a su generador con feedback concreto; se conservan los intentos y se aplica el límite `RFP_DRAFT_MAX_ITERATIONS` (predeterminado: 3). El estado del ticket refleja la actividad agregada: `en_evaluación` si alguna sección se está evaluando; en otro caso, `generando_borrador` mientras quede generación activa.
+8. Si todas las secciones pasan, el ticket queda `borrador_listo`. Si alguna agota el límite, queda `needs_human_review`; el último borrador y evaluación se conservan en la fila departamental y en el handoff. Ninguna sección ni ticket se descarta por fallar la evaluación.
+9. Los fallos técnicos dejan el ticket en `error` tras los reintentos técnicos de Celery, con mensaje genérico visible; los detalles se registran en logs asociados al `ticket_id`.
 
 El estado y resultados de un ticket autenticado se consultan mediante `GET /api/rfp/tickets/{ticket_id}`. El backoffice utiliza estos endpoints para carga, polling y presentación de resultados.
 
@@ -28,16 +31,18 @@ Después revisa y sincroniza el snapshot de runtime y la instalación de la imag
 
 ## Base de datos y migración
 
-La migración PostgreSQL está en `services/api/scripts/migrations/005_rfp_processing.sql`. Extiende `rfp_tickets`, `rfp_metadata` y `rfp_department_sections`, agrega unicidad por ticket/departamento y crea `rfp_handoffs`. Es idempotente mediante `IF NOT EXISTS`/`DROP ... IF EXISTS` y mantiene la validación de estados `analizando`, `descartado`, `analisis_completo` y `error`.
+La migración `005_rfp_processing.sql` añade el handoff de Parte 1. La migración `006_rfp_drafting.sql` añade el identificador de tarea para idempotencia, historial/contador, evaluación y preguntas abiertas; amplía el constraint de estado manteniendo los estados previos. Ambas se aplican con el runner idempotente `services/api/scripts/run_rfp_migration.py`.
 
-Configura `DATABASE_URL` en el entorno local de API de forma que apunte a la base de desarrollo correcta. No imprimas ni compartas credenciales. Aplicación explícita:
+RFP usa `RFP_DATABASE_URL`; si queda vacía, la aplicación reutiliza `TELEMETRY_DATABASE_URL`. El destino debe ser PostgreSQL de desarrollo autorizado. Esto mantiene inventario en su `DATABASE_URL` actual y evita usar la base de reporting. No imprimas ni compartas credenciales. El runner aplica las migraciones 004, 005 y 006:
 
 ```powershell
 cd services/api
 uv run --env-file ..\..\.env python scripts/run_rfp_migration.py
 ```
 
-El script acepta PostgreSQL y SQLite; SQLite se usa en pruebas/desarrollo aislado. No ejecutes una migración contra producción como parte de una prueba local. El esquema debe existir primero para las tablas RFP base; la migración 005 amplía el esquema existente.
+El runtime RFP requiere PostgreSQL; SQLite solo se admite en pruebas aisladas. El runner es idempotente y crea/amplía las tablas RFP sin migrar ni borrar filas existentes. No ejecutes una migración contra producción como parte de una prueba local.
+
+La evaluación de cumplimiento cubre las cinco reglas del briefing: garantía de satisfacción a 90 días, moneda según sede, mínimo de 15 días hábiles en búsqueda ejecutiva, SLA de soporte de 24 horas y anonimización de clientes actuales. Garantía, moneda y SLA tienen verificaciones deterministas; la promesa de cierre ejecutivo se comprueba cuando el borrador identifica explícitamente esa búsqueda. Para detectar nombres de clientes de forma determinista, el llamador puede aportar `current_client_names` en los metadatos de evaluación; actualmente el repositorio no contiene un registro de nombres de clientes actuales, así que el evaluador LLM revisa esa regla en runtime.
 
 ## Ejecución local
 
@@ -61,14 +66,14 @@ docker compose build backend rfp-worker incident-analysis-worker
 docker compose up -d backend rfp-worker incident-analysis-worker
 ```
 
-Usa el backoffice para cargar los PDFs de prueba autorizados. No se incluyen documentos de clientes en el repositorio ni se deben copiar a un commit. Para comprobación aislada de backend, las pruebas API/modelos mockean el broker o el procesamiento; no sustituyen una prueba manual de UI.
+Usa el backoffice para cargar PDFs de prueba autorizados. En el detalle del ticket, la UI consulta el progreso durante las dos partes y muestra estado, borrador más reciente, evaluación estructurada, preguntas abiertas, feedback e historial de intentos. No se incluyen documentos de clientes en el repositorio ni se deben copiar a un commit. Para comprobación aislada de backend, las pruebas mockean modelos y broker; no sustituyen una prueba manual con un PDF autorizado.
 
 ## Pruebas y controles
 
-Pruebas enfocadas de API RFP (desde la raíz, con la imagen y dependencias de test disponibles):
+Regresión completa RFP (desde la raíz, con dependencias de test disponibles):
 
 ```powershell
-docker compose run --rm --no-deps -v "${PWD}/services/api:/app/services/api" -v "${PWD}/packages/shared/python:/app/packages/shared/python" incident-analysis-worker sh -lc "pip install -q pytest && PYTHONPATH=/app/services/api python -m pytest tests/test_rfp_schemas.py tests/test_rfp_migration.py tests/test_rfp_processing.py tests/test_rfp_processing_metrics.py tests/test_rfp_intake_api.py -q"
+docker compose run --rm --no-deps -v "${PWD}/services/api:/app/services/api" -v "${PWD}/packages/shared/python:/app/packages/shared/python" incident-analysis-worker sh -lc "pip install -q pytest && PYTHONPATH=/app/services/api python -m pytest tests/test_rfp_*.py -q"
 ```
 
 Validación de sintaxis:
@@ -77,7 +82,7 @@ Validación de sintaxis:
 docker compose run --rm --no-deps incident-analysis-worker python -m compileall -q /app/services/api/app/rfp /app/services/api/scripts/run_rfp_migration.py
 ```
 
-La validación funcional de aceptación incluyó tres PDFs de ejemplo cargados por la persona usuaria desde el backoffice. La suite enfocada de cierre registró 18 pruebas aprobadas; `compileall` y `git diff --check` también pasaron. Las pruebas automáticas no consumen los PDFs de cliente ni hacen llamadas reales al proveedor si sus dependencias están simuladas.
+Las pruebas automáticas mockean proveedor y broker; no consumen PDFs de cliente. Para una validación manual extremo a extremo, utiliza solo los tres PDFs de ejemplo autorizados, comprueba en la pantalla que cada ticket llega a `borrador_listo` o `needs_human_review`, y verifica que todas las secciones activas conservan borrador y evaluación. Registra qué ticket se comprobó sin copiar el contenido del PDF a logs o incidencias.
 
 ## Límites conocidos
 
@@ -88,8 +93,9 @@ La validación funcional de aceptación incluyó tres PDFs de ejemplo cargados p
 - Los workers departamentales corren concurrentemente en hilos del proceso Celery y requieren que las respuestas del modelo se ajusten a esquemas Pydantic estrictos.
 - El endpoint de subida escribe el PDF localmente bajo `data/raw/`; el despliegue multiinstancia necesita almacenamiento compartido y duradero con políticas de acceso/retención apropiadas.
 - El procesamiento puede dejar el Markdown junto al PDF; los artefactos de entrada/salida locales se ignoran en Git. Define una política operativa de retención antes de producción.
-- La Parte 2 (propuesta) y Parte 3 (aprobación/envío) no están implementadas en este alcance. El handoff persistido es el límite de Parte 1.
-- La idempotencia/reintento de tareas y la recuperación automática de tickets atascados no se presentan como garantías de esta versión.
+- La Parte 3 (aprobaciones y documento final) no está implementada. El handoff `part2` conserva los resultados para esa etapa futura.
+- La deduplicación de una tarea completada se apoya en el estado final e ID de tarea persistido. No hay un endpoint de reencolado ni un recuperador periódico de tickets atascados; diagnostica primero el estado y logs antes de repetir manualmente.
+- `RFP_DRAFT_MAX_ITERATIONS` limita intentos de generación por sección. Los reintentos técnicos de Celery son distintos y no cuentan como intentos de evaluación.
 
 ## Operación y protección de datos
 

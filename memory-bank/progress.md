@@ -1520,3 +1520,35 @@ La limpieza de auditoría elimina primero recuerdos caducados aunque no se hayan
 Se añadió `docs/RFP_INTAKE_OPERATIONS.es.md` con la arquitectura y operación de Parte 1: contrato HTTP, estados, procesamiento Celery con cola dedicada, conversión PDF→Markdown, señales de legibilidad, clasificación y workers paralelos, persistencia y handoff; dependencia MarkItDown y flujo de dependencias; migración PostgreSQL/SQLite; comandos locales y de pruebas; límites de OCR, almacenamiento/retención, extracción y reintentos; y precauciones para proteger PDFs y datos de clientes. `services/api/README.md` enlaza la guía y resume las rutas y estados.
 
 La entrega mantiene el límite acordado: el pipeline está en `services/api/app/rfp/` y finaliza con handoff para una futura Parte 2. No se implementan generación/evaluación de propuestas (Parte 2) ni aprobación/envío (Parte 3). Validación documentada al cierre: 18 pruebas enfocadas RFP aprobadas, `compileall` y `git diff --check` correctos; la prueba manual con tres PDFs de ejemplo fue confirmada por la usuaria desde el backoffice. La guía indica que estos resultados son del entorno de cierre, no garantía de que todo despliegue esté configurado de igual manera.
+
+## RFP Parte 2 — implementación de flujo y persistencia (2026-12-25)
+
+Se conectó el handoff persistido de Parte 1 con una tarea Celery `nexova.rfp.draft` en la cola RFP existente. El worker genera y evalúa por departamento, conserva cada borrador/evaluación, reanuda intentos técnicos desde el último estado guardado y aplica el límite configurable `RFP_DRAFT_MAX_ITERATIONS` (predeterminado: 3). El estado final es `borrador_listo` si pasan todas las secciones o `needs_human_review` si al menos una agota el límite; el handoff `part2` contiene todas las secciones activas, borrador, evaluación y preguntas abiertas.
+
+Se amplió `rfp_department_sections` con contador, historial de borradores, resultados y preguntas; `rfp_tickets` conserva el ID de tarea para idempotencia. La migración PostgreSQL 006 y el runner SQLite amplían los estados sin eliminar los anteriores. El endpoint RFP existente expone borradores y evaluaciones. No se añadieron dependencias ni se ejecutaron pruebas en esta fase; quedan pruebas y regresión para la Fase 6, y presentación visual/documentación operativa para la Fase 7.
+
+## RFP Parte 2 - pruebas y regresion (Fase 6, 2026-12-25)
+
+Se anadieron pruebas de generacion desde el handoff (incluido el feedback), rechazo de departamentos inactivos, legibilidad, evaluadores en paralelo y una violacion concreta del SLA de respuesta de 24 horas de soporte. Tambien se cubrieron la repeticion idempotente del worker, persistencia de borradores y evaluaciones, reenvio de feedback, limite de iteraciones y conservacion del ultimo borrador y evaluacion en el handoff cuando una seccion requiere revision humana. Las pruebas de migracion comprueban las nuevas columnas y el estado `needs_human_review`; la prueba del endpoint verifica que la API expone los datos persistidos.
+
+La regresion completa RFP paso: 41 pruebas (`python -m pytest -q -p no:cacheprovider --basetemp <directorio-temporal> <tests/test_rfp_*.py>`). La prueba del worker encontro y permitio corregir el uso de `sqlalchemy.select` con `Session.exec`; el worker ahora usa `sqlmodel.select` y obtiene modelos ORM correctamente. `git diff --check` paso. No se anadieron dependencias. La integracion visual y los escenarios de navegador de Fase 7 siguen pendientes de aprobacion.
+
+## RFP Parte 2 - integracion local y documentacion (Fase 7, 2026-12-25)
+
+Se extendio el backoffice existente para presentar el contenido de cada seccion, preguntas abiertas, historial, ultima evaluacion estructurada y feedback. El polling ahora sigue los estados de Parte 2 y termina en `borrador_listo`, `needs_human_review`, `descartado` o `error`. Se actualizaron la guia de desarrollo local, la operacion de RFP Intake y el README del backend con migraciones, comandos y el alcance actual.
+
+Validaciones: TypeScript sin errores, suite frontend (92 pruebas), ESLint focalizado del componente RFP, build de Next.js, configuracion de Docker Compose y `git diff --check`. El lint general sigue teniendo errores previos en archivos ajenos a estos cambios. Se reconstruyeron y arrancaron las imagenes locales sin eliminar volumenes. La prueba manual con los tres PDFs queda pendiente: la unica cuenta disponible en `.env` es de solo lectura para esta operacion (HTTP 403), y esta sesion no dispone de navegador local. Se requiere una sesion autenticada del backoffice con permisos de escritura para completar esa verificacion; no se modificaron datos de tickets mediante un bypass.
+
+## RFP Parte 2 - paralelismo de workstreams
+
+Se modifico `nexova.rfp.draft` para ejecutar cada workstream activo en un hilo independiente, conservando ciclos, reintentos tecnicos y resultados por seccion. El estado agregado del ticket da prioridad a `en_evaluacion` si algun departamento se esta evaluando y mantiene `generando_borrador` cuando solo quedan generaciones activas. Se anadio una prueba con barrera para verificar que dos generadores departamentales comienzan concurrentemente y ambos completan.
+
+Validacion focalizada: `python -m pytest -q -p no:cacheprovider services/api/tests/test_rfp_drafting.py services/api/tests/test_rfp_evaluation.py` (6 pruebas aprobadas). `uv run` no pudo acceder a `services/api/.venv` por permisos; se uso el Python disponible del sistema. El worker conserva un unico proceso Celery y ejecuta los workstreams en hilos, por lo que no requiere fan-out Celery ni un worker adicional.
+
+## RFP Parte 2 - persistencia PostgreSQL y reglas de cumplimiento
+
+RFP obtiene su engine mediante `RFP_DATABASE_URL`, con fallback a `TELEMETRY_DATABASE_URL`; la `DATABASE_URL` de inventario sigue intacta. El backend y `rfp-worker` usan el mismo PostgreSQL. Se aplicaron las migraciones y se copiaron desde SQLite local 26 tickets, 26 metadatos, 20 secciones y 11 handoffs. El script de copia conserva SQLite y se detiene si el destino no está vacío. Se verificaron esos conteos y el dialecto PostgreSQL desde ambos contenedores.
+
+Se completó comprobación determinista para promesas de cierre ejecutivo inferiores a 15 días hábiles y para nombres incluidos en `current_client_names`, excluyendo el nombre del cliente solicitante. El repo no contiene una lista de clientes actuales para poblar ese dato; en runtime esa regla sigue evaluándose además mediante el agente LLM. La estructura de salida conserva `DepartmentDraft` (contenido, preguntas abiertas y contexto usado) y `EvaluationResult` (legibilidad, pertinencia, cumplimiento, resultado global y feedback accionable).
+
+Validación RFP final de este bloque: 47 pruebas aprobadas y `git diff --check` limpio. No se hizo commit ni push. La validación manual del backoffice con PDFs requiere la sesión autenticada de escritura indicada en la nota previa; no se alteraron tickets para simularla.
