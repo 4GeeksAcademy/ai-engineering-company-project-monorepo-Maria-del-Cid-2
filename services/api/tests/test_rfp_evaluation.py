@@ -39,6 +39,58 @@ def test_readability_rejects_too_short_draft():
     assert result.details["word_count"] < 20
 
 
+def _mock_compliance_model(monkeypatch):
+    monkeypatch.setenv("GENERATION_MODEL", "eval-model")
+    monkeypatch.setenv("EMBEDDING_MODEL", "embedding-model")
+    monkeypatch.setattr(
+        evaluation,
+        "get_openai_client",
+        lambda: SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda **_kwargs: SimpleNamespace(
+                        choices=[SimpleNamespace(message=SimpleNamespace(
+                            content='{"passed":true,"rule_ids":[],"violations":[]} '
+                        ))]
+                    )
+                )
+            )
+        ),
+    )
+
+
+def test_executive_search_closing_under_15_business_days_fails_compliance(monkeypatch):
+    _mock_compliance_model(monkeypatch)
+
+    result = evaluation.evaluate_compliance(
+        "seleccion",
+        "Para la búsqueda ejecutiva, garantizamos el cierre en 10 días hábiles. "
+        "La propuesta incluye la garantía de satisfacción de Nexova a 90 días.",
+        {"scope": "búsqueda ejecutiva de una posición", "client_hq": "España"},
+    )
+
+    assert result.passed is False
+    assert "NEXOVA-EXEC-15BD" in result.rule_ids
+
+
+def test_known_current_client_name_in_draft_fails_anonymization(monkeypatch):
+    _mock_compliance_model(monkeypatch)
+
+    result = evaluation.evaluate_compliance(
+        "seleccion",
+        "La propuesta incluye la garantía de satisfacción de Nexova a 90 días. "
+        "Como referencia de cliente, trabajamos con Acme Retail.",
+        {
+            "client_hq": "España",
+            "client_name": "Nuevo Cliente",
+            "current_client_names": ["Acme Retail"],
+        },
+    )
+
+    assert result.passed is False
+    assert "NEXOVA-ANONYMIZE-CLIENTS" in result.rule_ids
+
+
 def test_section_evaluators_run_concurrently_and_return_actionable_feedback(monkeypatch):
     barrier = Barrier(3)
 

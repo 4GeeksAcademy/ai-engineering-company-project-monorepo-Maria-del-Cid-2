@@ -164,8 +164,8 @@ solicitante como referencia. Devuelve JSON exacto {"passed": boolean, "rule_ids"
     unknown_ids = set(result.rule_ids) - set(COMPLIANCE_RULES)
     if unknown_ids:
         raise RuntimeError("El evaluador devolvió IDs de regla desconocidos")
-    # Deterministic checks protect the two mandatory phrases that can be tested
-    # without interpreting business meaning. The model still evaluates all rules.
+    # Deterministic checks protect requirements that have explicit structured
+    # inputs or unambiguous wording. The model still evaluates context-sensitive cases.
     deterministic_violations: list[tuple[str, str]] = []
     normalized = content.casefold()
     mentions_satisfaction = "satisfacci" in normalized
@@ -184,6 +184,24 @@ solicitante como referencia. Devuelve JSON exacto {"passed": boolean, "rule_ids"
             "NEXOVA-SUPPORT-SLA-24H",
             "Menciona explícitamente el SLA de respuesta de 24 horas para soporte.",
         ))
+    executive_search = re.search(
+        r"\b(?:b[uú]squeda ejecutiva|headhunting ejecutivo|executive search|"
+        r"mandos medios|perfiles gerenciales|perfiles directivos|directivos)\b",
+        content + " " + str(metadata.get("scope") or ""),
+        flags=re.IGNORECASE,
+    ) is not None
+    if department_id == "seleccion" and executive_search:
+        under_15_business_days = re.search(
+            r"(?:menos de|inferior(?:es)? a|antes de|en menos de|en|dentro de)\s*"
+            r"(\d{1,2})\s*(?:d[ií]as?\s*h[aá]biles?|business\s+days?)",
+            content,
+            flags=re.IGNORECASE,
+        )
+        if under_15_business_days and int(under_15_business_days.group(1)) < 15:
+            deterministic_violations.append((
+                "NEXOVA-EXEC-15BD",
+                "No prometas un cierre de búsqueda ejecutiva inferior a 15 días hábiles.",
+            ))
     hq = metadata.get("client_hq")
     has_priced_amount = re.search(
         r"(?:\b\d[\d.,]*\s*(?:EUR|USD|euros?|d[oó]lares?)\b|\b(?:EUR|USD|euros?|d[oó]lares?)\s*\d[\d.,]*|[$€]\s*\d)",
@@ -200,6 +218,22 @@ solicitante como referencia. Devuelve JSON exacto {"passed": boolean, "rule_ids"
             deterministic_violations.append((
                 "NEXOVA-CURRENCY-HQ",
                 "Ajusta la moneda al client_hq o solicita aclaración de sede antes de cotizar.",
+            ))
+    current_client_names = metadata.get("current_client_names", [])
+    if isinstance(current_client_names, (list, tuple, set)):
+        requester_name = str(metadata.get("client_name") or "").strip().casefold()
+        mentioned_current_clients = [
+            str(name).strip()
+            for name in current_client_names
+            if isinstance(name, str)
+            and name.strip()
+            and name.strip().casefold() != requester_name
+            and re.search(rf"(?<!\w){re.escape(name.strip())}(?!\w)", content, re.IGNORECASE)
+        ]
+        if mentioned_current_clients:
+            deterministic_violations.append((
+                "NEXOVA-ANONYMIZE-CLIENTS",
+                "Anonimiza las referencias a clientes actuales; no incluyas sus nombres.",
             ))
     combined_ids = list(dict.fromkeys([*result.rule_ids, *(rule_id for rule_id, _ in deterministic_violations)]))
     combined_violations = list(dict.fromkeys([

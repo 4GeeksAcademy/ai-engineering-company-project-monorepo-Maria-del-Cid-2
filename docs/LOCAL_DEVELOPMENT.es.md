@@ -135,31 +135,29 @@ No hace falta recrear el resto del stack para ese cambio.
 
 ## 5. Habilitar la gestión de RFPs
 
-El Compose principal incluye el backoffice, el endpoint RFP del backend y el worker `rfp-worker`, pero la base de datos de la aplicación debe tener primero el esquema base de RFP y después la migración de procesamiento. Sigue estos pasos antes de cargar PDFs:
+El Compose principal incluye el backoffice, el endpoint RFP del backend y el worker `rfp-worker`. RFP usa PostgreSQL mediante `RFP_DATABASE_URL`; si queda vacía, usa el destino PostgreSQL configurado en `TELEMETRY_DATABASE_URL`. Esto evita cambiar la SQLite local que usa inventario. Antes de cargar PDFs, sigue estos pasos:
 
-1. Comprueba que `DATABASE_URL` en `.env` apunta a la **base de datos local/de desarrollo correcta** y que esa base está accesible desde el host. No uses la base de reporting ni una base de producción. No imprimas ni compartas la URL ni sus credenciales.
-2. Asegúrate de que el esquema base está aplicado. La migración base está en `services/api/scripts/migrations/004_create_rfp_intake.sql`; la migración de procesamiento no crea por sí sola todas las tablas base. Si aún no está aplicada y tienes `psql` instalado, ejecútala desde la raíz:
-
-```powershell
-$env:DATABASE_URL = (Get-Content .env | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1) -replace '^DATABASE_URL=', ''
-if (-not $env:DATABASE_URL) { throw 'DATABASE_URL no está configurada en .env' }
-psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f services/api/scripts/migrations/004_create_rfp_intake.sql
-Remove-Item Env:DATABASE_URL
-```
-
-Este bloque carga la URL en una variable de proceso sin imprimirla. Si el esquema base ya está aplicado, no repitas este paso. Comprueba que es el destino local correcto antes de continuar.
-3. Aplica la migración al mismo destino que usa el backend. **En el Compose local actual, el backend tiene su propia configuración de entorno y la base SQLite está disponible dentro del contenedor**; ejecútala así desde la raíz del repositorio:
+1. Comprueba que `RFP_DATABASE_URL` o, como fallback, `TELEMETRY_DATABASE_URL` en `.env` apunta a la **base PostgreSQL de desarrollo autorizada** y está accesible. No uses la base de reporting ni una base de producción. No imprimas ni compartas la URL ni sus credenciales.
+2. Aplica las migraciones idempotentes 004, 005 y 006 al mismo destino PostgreSQL que usan API y worker:
 
 ```powershell
 docker compose exec -T backend sh -lc 'PYTHONPATH=/app/services/api python /app/services/api/scripts/run_rfp_migration.py'
 ```
 
-El comando usa la `DATABASE_URL` del contenedor backend y no muestra sus credenciales. El script crea/amplía las tablas RFP en SQLite o aplica el esquema de procesamiento en PostgreSQL; es idempotente. Si trabajas fuera de Docker, usa el comando local solo después de verificar que su `DATABASE_URL` apunta a la misma base correcta. No ejecutes migraciones contra producción.
+El comando usa `RFP_DATABASE_URL` o `TELEMETRY_DATABASE_URL` del contenedor y no muestra credenciales. No cambia la base de inventario. Si trabajas fuera de Docker, configura la misma variable de desarrollo antes de ejecutar el runner. No ejecutes migraciones contra producción.
 
-Después de cambios de esquema, puedes comprobar que `scope` existe en el SQLite del backend sin mostrar la URL:
+Si la SQLite local ya contiene tickets RFP, copia esos registros una sola vez, después de aplicar el esquema y antes de cambiar el servicio al nuevo engine:
 
 ```powershell
-docker compose exec -T backend python -c "from app.inventory.database import get_engine; from sqlalchemy import inspect; cols=[c['name'] for c in inspect(get_engine()).get_columns('rfp_metadata')]; print('scope' in cols)"
+docker compose exec -T backend sh -lc 'PYTHONPATH=/app/services/api python /app/services/api/scripts/migrate_rfp_sqlite_to_postgres.py'
+```
+
+El script copia tickets, metadatos, secciones e handoffs desde `DATABASE_URL` (SQLite) hacia `RFP_DATABASE_URL` o `TELEMETRY_DATABASE_URL` (PostgreSQL). Solo acepta un destino RFP vacío, informa conteos y deja intacta la fuente SQLite. Si el destino ya tiene tickets, se detiene sin modificarlo.
+
+Después de cambios de esquema, puedes comprobar las columnas de Parte 2 en la base del backend sin mostrar la URL:
+
+```powershell
+docker compose exec -T backend python -c "from app.rfp.database import get_rfp_engine; from sqlalchemy import inspect; i=inspect(get_rfp_engine()); ticket={c['name'] for c in i.get_columns('rfp_tickets')}; section={c['name'] for c in i.get_columns('rfp_department_sections')}; print({'part2_task_id': 'part2_task_id' in ticket, 'iteration_count': 'iteration_count' in section, 'evaluation_results': 'evaluation_results' in section, 'draft_history': 'draft_history' in section})"
 ```
 
 4. Arranca o actualiza los servicios que intervienen en RFP:
@@ -175,21 +173,21 @@ docker compose ps backend interfaces redis rfp-worker
 docker compose logs --tail 100 backend rfp-worker
 ```
 
-Abre el backoffice en `http://localhost:<BACKOFFICE_PORT>` y prueba con un PDF autorizado o ficticio. Para el flujo completo también se necesitan las credenciales y configuración del proveedor de modelos que espera la API; los errores de conexión/configuración se pueden revisar en los logs, sin compartir secretos, PDFs ni texto extraído. No uses documentos de clientes sin autorización.
+La tarea intake encola automáticamente la generación/evaluación de Parte 2 cuando persiste el handoff. `RFP_DRAFT_MAX_ITERATIONS` configura el límite por sección (predeterminado 3); `GENERATION_MODEL` y `LLM_API_KEY` habilitan generación/evaluadores. La base semántica es opcional; una recuperación vacía no bloquea el borrador. Abre el backoffice en `http://localhost:<BACKOFFICE_PORT>` y prueba con un PDF autorizado o ficticio. El detalle del ticket presenta estados de procesamiento, contenido por departamento, evaluación más reciente, feedback, preguntas abiertas e historial. Consulta errores técnicos en logs sin compartir secretos, PDFs ni texto extraído. No uses documentos de clientes sin autorización.
 
 5. Ejecuta las pruebas de regresión RFP después de cambiar el clasificador, sus esquemas o los workers. Desde la raíz del repositorio:
 
 ```powershell
-python -m pytest services/api/tests/test_rfp_schemas.py services/api/tests/test_rfp_department_aliases.py services/api/tests/test_rfp_sales_synthesis.py services/api/tests/test_rfp_processing.py -q
+python -m pytest services/api/tests/test_rfp_generation.py services/api/tests/test_rfp_evaluation.py services/api/tests/test_rfp_drafting.py services/api/tests/test_rfp_department_aliases.py services/api/tests/test_rfp_processing.py services/api/tests/test_rfp_migration.py services/api/tests/test_rfp_intake_api.py services/api/tests/test_rfp_sales_synthesis.py services/api/tests/test_rfp_processing_metrics.py services/api/tests/test_rfp_schemas.py -q
 ```
 
 Si prefieres usar el entorno virtual de la API (si ya está creado):
 
 ```powershell
-services/api/.venv/Scripts/python.exe -m pytest services/api/tests/test_rfp_schemas.py services/api/tests/test_rfp_department_aliases.py services/api/tests/test_rfp_sales_synthesis.py services/api/tests/test_rfp_processing.py -q
+services/api/.venv/Scripts/python.exe -m pytest services/api/tests/test_rfp_generation.py services/api/tests/test_rfp_evaluation.py services/api/tests/test_rfp_drafting.py services/api/tests/test_rfp_department_aliases.py services/api/tests/test_rfp_processing.py services/api/tests/test_rfp_migration.py services/api/tests/test_rfp_intake_api.py services/api/tests/test_rfp_sales_synthesis.py services/api/tests/test_rfp_processing_metrics.py services/api/tests/test_rfp_schemas.py -q
 ```
 
-Estas pruebas cubren normalización de respuestas del clasificador, alias de departamentos, volúmenes, síntesis para Ventas y procesamiento.
+Estas pruebas cubren el handoff Parte 1→2, generadores, evaluadores, feedback y límite de iteraciones, persistencia/migración, API existente e idempotencia. Usan modelos simulados y bases de datos aisladas; no llaman al proveedor real ni procesan PDFs.
 
 6. Para volver a iniciar RFP sin reconstruir imágenes (por ejemplo, tras detener servicios y sin cambios de código):
 
