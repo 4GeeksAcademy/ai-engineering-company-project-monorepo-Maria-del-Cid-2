@@ -45,7 +45,7 @@ def test_sqlite_migration_is_idempotent_and_adds_processing_schema(tmp_path, mon
         connection.execute(text("ALTER TABLE rfp_department_sections DROP COLUMN open_questions"))
     engine.dispose()
 
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database}")
+    monkeypatch.setenv("RFP_DATABASE_URL", f"sqlite:///{database}")
     MIGRATION.main()
     MIGRATION.main()
 
@@ -77,7 +77,7 @@ def test_sqlite_migration_is_idempotent_and_adds_processing_schema(tmp_path, mon
 
 def test_sqlite_migration_creates_schema_from_empty_database(tmp_path, monkeypatch):
     database = tmp_path / "empty.sqlite"
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database}")
+    monkeypatch.setenv("RFP_DATABASE_URL", f"sqlite:///{database}")
     MIGRATION.main()
     MIGRATION.main()
     engine = create_engine(f"sqlite:///{database}")

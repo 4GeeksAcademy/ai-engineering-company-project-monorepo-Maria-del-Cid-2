@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
-from app.inventory.database import get_session
+from app.rfp.database import get_rfp_session
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.tasks.rfp_intake import intake_rfp_task
 
@@ -66,7 +66,7 @@ class TicketOut(BaseModel):
 
 
 @router.post("/tickets", status_code=status.HTTP_202_ACCEPTED)
-async def create_ticket(file: UploadFile = File(...), current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+async def create_ticket(file: UploadFile = File(...), current_user: User = Depends(get_current_user), session: Session = Depends(get_rfp_session)):
     if not file.filename or Path(file.filename).suffix.lower() != ".pdf":
         raise HTTPException(400, "Se requiere un archivo .pdf")
     if file.content_type not in ("application/pdf", "application/octet-stream"):
@@ -111,7 +111,7 @@ async def create_ticket(file: UploadFile = File(...), current_user: User = Depen
 
 
 @router.get("/tickets/{ticket_id}", response_model=TicketOut)
-def get_ticket(ticket_id: str, session: Session = Depends(get_session)):
+def get_ticket(ticket_id: str, session: Session = Depends(get_rfp_session)):
     ticket = session.get(Ticket, ticket_id)
     metadata = session.get(RFPMetadata, ticket_id) if ticket else None
     if not ticket or not metadata:

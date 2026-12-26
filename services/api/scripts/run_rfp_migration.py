@@ -1,17 +1,18 @@
-"""Apply the explicit RFP schema migration using DATABASE_URL."""
-import os
+"""Apply the RFP schema to its PostgreSQL database (SQLite is test-only)."""
 from pathlib import Path
 
 from sqlalchemy import create_engine, inspect, text
 from sqlmodel import SQLModel
 
+from app.rfp.database import get_rfp_database_url
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 
 
 def main() -> None:
-    url = os.environ.get("DATABASE_URL", "").strip()
-    if not url:
-        raise SystemExit("DATABASE_URL is required")
+    try:
+        url = get_rfp_database_url()
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
     engine = create_engine(url, pool_pre_ping=True)
     try:
         if engine.dialect.name == "sqlite":
@@ -88,7 +89,11 @@ def main() -> None:
         if engine.dialect.name != "postgresql":
             raise SystemExit("DATABASE_URL must use PostgreSQL or SQLite")
         with engine.begin() as connection:
-            for migration_name in ("005_rfp_processing.sql", "006_rfp_drafting.sql"):
+            for migration_name in (
+                "004_create_rfp_intake.sql",
+                "005_rfp_processing.sql",
+                "006_rfp_drafting.sql",
+            ):
                 sql = Path(__file__).parent.joinpath("migrations", migration_name).read_text(encoding="utf-8")
                 for statement in sql.replace("BEGIN;", "").replace("COMMIT;", "").split(";"):
                     if statement.strip():

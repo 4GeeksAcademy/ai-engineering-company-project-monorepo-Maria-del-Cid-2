@@ -9,7 +9,7 @@ from pathlib import Path
 from sqlmodel import Session, select
 
 from app.celery_app import celery_app
-from app.inventory.database import get_engine
+from app.rfp.database import get_rfp_engine
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.rfp.processing import (
     DEPARTMENT_INDICATORS,
@@ -39,7 +39,7 @@ def _transition(session: Session, ticket: Ticket, status: str) -> None:
 @celery_app.task(name="nexova.rfp.intake", bind=True, autoretry_for=(), acks_late=True)
 def intake_rfp_task(self, ticket_id: str) -> dict[str, str]:
     """Convert, classify, extract department workstreams, synthesize, persist handoff."""
-    with Session(get_engine()) as session:
+    with Session(get_rfp_engine()) as session:
         ticket = session.get(Ticket, ticket_id)
         metadata = session.get(RFPMetadata, ticket_id)
         if ticket is None or metadata is None:

@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User, UserRole
-from app.inventory.database import get_session
+from app.rfp.database import get_rfp_session
 from app.main import app
 from app.rfp.models import DepartmentSection, RFPHandoff, RFPMetadata, Ticket
 from app.tasks.rfp_intake import intake_rfp_task
@@ -38,11 +38,11 @@ def rfp_client(tmp_path, monkeypatch):
     monkeypatch.setattr("app.rfp.router.get_pdf_storage_dir", lambda: tmp_path / "raw")
     monkeypatch.setattr(intake_rfp_task, "apply_async", Mock())
     app.dependency_overrides[get_current_user] = lambda: FAKE_USER
-    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_rfp_session] = override_session
     with TestClient(app) as client:
         yield client, tmp_path / "raw"
     app.dependency_overrides.pop(get_current_user, None)
-    app.dependency_overrides.pop(get_session, None)
+    app.dependency_overrides.pop(get_rfp_session, None)
     engine.dispose()
 
 
@@ -117,7 +117,7 @@ def test_detail_exposes_persisted_department_aspects_and_sales_handoff(rfp_clien
     ticket_id = response.json()["id"]
 
     # Write through the same test database supplied by the overridden dependency.
-    session_dependency = app.dependency_overrides[get_session]()
+    session_dependency = app.dependency_overrides[get_rfp_session]()
     session = next(session_dependency)
     try:
         metadata = session.get(RFPMetadata, ticket_id)

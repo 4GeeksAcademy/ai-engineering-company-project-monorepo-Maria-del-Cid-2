@@ -24,7 +24,7 @@ def rfp_db(tmp_path, monkeypatch):
         session.add(Ticket(id="ticket-1", created_by="42"))
         session.add(RFPMetadata(ticket_id="ticket-1", filename="request.pdf", storage_path=str(pdf), content_type="application/pdf", size_bytes=9))
         session.commit()
-    monkeypatch.setattr(rfp_intake, "get_engine", lambda: engine)
+    monkeypatch.setattr(rfp_intake, "get_rfp_engine", lambda: engine)
     yield engine, pdf
     engine.dispose()
 
