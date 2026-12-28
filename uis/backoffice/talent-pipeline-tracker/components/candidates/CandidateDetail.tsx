@@ -114,7 +114,7 @@ export function CandidateDetail({ recordId }: CandidateDetailProps) {
       {/* Info */}
       <div className="grid gap-4 rounded-lg border border-zinc-200 bg-white p-4 sm:grid-cols-2">
         <div>
-          <span className="text-xs font-medium text-zinc-500">Email</span>
+          <span className="text-xs font-medium text-zinc-500">Correo electrónico</span>
           <p className="text-sm text-zinc-900">{record.email}</p>
         </div>
         <div>
@@ -148,7 +148,7 @@ export function CandidateDetail({ recordId }: CandidateDetailProps) {
         )}
         {record.cv_url && (
           <div className="sm:col-span-2">
-            <span className="text-xs font-medium text-zinc-500">CV</span>
+            <span className="text-xs font-medium text-zinc-500">Currículum</span>
             <a
               href={record.cv_url}
               target="_blank"

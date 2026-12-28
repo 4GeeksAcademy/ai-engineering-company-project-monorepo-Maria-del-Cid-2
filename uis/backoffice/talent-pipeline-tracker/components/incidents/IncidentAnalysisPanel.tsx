@@ -12,27 +12,27 @@ import {
 import { Button, Spinner } from "@/components/ui";
 
 const errorLabels: Record<(typeof VALIDATION_ERROR_CODES)[number], string> = {
-  missing_client_company: "Missing client/company",
-  invalid_category: "Invalid category",
-  invalid_description: "Invalid description",
-  invalid_agent_id: "Invalid agent ID",
-  invalid_email: "Invalid email",
-  closed_without_satisfaction_score: "Closed without satisfaction score",
-  satisfaction_score_out_of_range: "Satisfaction score out of range",
+  missing_client_company: "Falta el cliente o la empresa",
+  invalid_category: "Categoría no válida",
+  invalid_description: "Descripción no válida",
+  invalid_agent_id: "ID de agente no válido",
+  invalid_email: "Correo electrónico no válido",
+  closed_without_satisfaction_score: "Cerrado sin puntuación de satisfacción",
+  satisfaction_score_out_of_range: "Puntuación de satisfacción fuera de rango",
 };
 
 const categoryLabels: Record<(typeof INCIDENT_CATEGORIES)[number], string> = {
-  TECHNICAL: "Technical",
-  BILLING: "Billing",
-  ACCESS: "Access",
-  HR_QUERY: "HR query",
-  COMPLAINT: "Complaint",
+  TECHNICAL: "Técnica",
+  BILLING: "Facturación",
+  ACCESS: "Acceso",
+  HR_QUERY: "Consulta de RR. HH.",
+  COMPLAINT: "Reclamación",
 };
 
 const statusLabels: Record<(typeof INCIDENT_STATUSES)[number], string> = {
-  OPEN: "Open",
-  CLOSED: "Closed",
-  DISCARDED: "Discarded",
+  OPEN: "Abierto",
+  CLOSED: "Cerrado",
+  DISCARDED: "Descartado",
 };
 
 function countOf(values: Record<string, number> | undefined, key: string) {
@@ -89,33 +89,33 @@ function Results({ result, taskId }: { result: IncidentAnalysisResult; taskId: s
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">
-            Analysis complete
+            Análisis completado
           </p>
-          <h2 className="mt-1 text-xl font-black tracking-tight">Aggregated results</h2>
+          <h2 className="mt-1 text-xl font-black tracking-tight">Resultados agregados</h2>
         </div>
         <DownloadButton taskId={taskId} />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard label="Total records" value={result.total_records} />
-        <MetricCard label="Valid records" value={result.valid_records} />
-        <MetricCard label="Invalid records" value={result.invalid_records} />
+        <MetricCard label="Registros totales" value={result.total_records} />
+        <MetricCard label="Registros válidos" value={result.valid_records} />
+        <MetricCard label="Registros no válidos" value={result.invalid_records} />
         <MetricCard
-          label="Average satisfaction"
+          label="Satisfacción media"
           value={result.average_satisfaction == null ? "—" : result.average_satisfaction.toFixed(2)}
         />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Breakdown title="By category" values={result.by_category} labels={categoryLabels} />
-        <Breakdown title="By status" values={result.by_status} labels={statusLabels} />
+        <Breakdown title="Por categoría" values={result.by_category} labels={categoryLabels} />
+        <Breakdown title="Por estado" values={result.by_status} labels={statusLabels} />
         <Breakdown
-          title="Satisfaction distribution"
+          title="Distribución de satisfacción"
           values={result.satisfaction_distribution}
           labels={{ 1: "1", 2: "2", 3: "3", 4: "4", 5: "5" }}
         />
         <Breakdown
-          title="Validation errors"
+          title="Errores de validación"
           values={result.invalid_by_type}
           labels={errorLabels}
         />
@@ -151,7 +151,7 @@ function DownloadButton({ taskId }: { taskId: string }) {
   return (
     <div className="flex flex-col items-stretch gap-2 sm:items-end">
       <Button variant="secondary" loading={downloading} onClick={handleDownload}>
-        Download results.csv
+        Descargar results.csv
       </Button>
       {error && <p className="text-right text-xs text-red-700">{error}</p>}
     </div>
@@ -174,7 +174,7 @@ export function IncidentAnalysisPanel() {
     if (!nextFile) return;
     if (!nextFile.name.toLowerCase().endsWith(".csv")) {
       setFile(null);
-      setError("Please select a CSV file.");
+      setError("Selecciona un archivo CSV.");
       return;
     }
     setFile(nextFile);
@@ -203,11 +203,11 @@ export function IncidentAnalysisPanel() {
           return;
         }
         if (task.status === "failure" || task.status === "revoked") {
-          throw new Error(task.error ?? "Analysis failed. Please upload the file again.");
+          throw new Error(task.error ?? "El análisis ha fallado. Vuelve a cargar el archivo.");
         }
         await new Promise((resolve) => window.setTimeout(resolve, pollIntervalMs));
       }
-      throw new Error("Analysis is taking longer than expected. Try again shortly.");
+      throw new Error("El análisis está tardando más de lo esperado. Inténtalo de nuevo en breve.");
     } catch (analysisError) {
       setError(getUserFacingApiError(analysisError, "No se pudo analizar el archivo."));
     } finally {
@@ -218,10 +218,10 @@ export function IncidentAnalysisPanel() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="max-w-3xl">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">Nexova operations</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Incident Analysis</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">Operaciones de Nexova</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Análisis de incidencias</h1>
         <p className="mt-3 text-sm leading-6 text-brand-anthracite/70">
-          Upload an incident CSV to review aggregate quality and satisfaction metrics. Original rows are never displayed.
+          Carga un CSV de incidencias para consultar métricas agregadas de calidad y satisfacción. Nunca se muestran las filas originales.
         </p>
       </div>
 
@@ -239,20 +239,20 @@ export function IncidentAnalysisPanel() {
       >
         <div className="flex flex-col items-center text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-nexova-100 text-xl text-nexova-700">↑</span>
-          <h2 className="mt-4 text-lg font-bold">Choose a CSV file</h2>
-          <p className="mt-1 text-sm text-brand-anthracite/65">or drag and drop it here</p>
+          <h2 className="mt-4 text-lg font-bold">Elige un archivo CSV</h2>
+          <p className="mt-1 text-sm text-brand-anthracite/65">o arrástralo y suéltalo aquí</p>
           <input
             ref={inputRef}
             className="sr-only"
             type="file"
-            aria-label="Choose CSV file to upload"
+            aria-label="Elige el archivo CSV que quieres cargar"
             accept=".csv,text/csv"
             onChange={(event) => selectFile(event.target.files?.[0])}
           />
           <Button variant="secondary" className="mt-5" onClick={() => inputRef.current?.click()}>
-            Select file
+            Seleccionar archivo
           </Button>
-          {file && <p className="mt-4 text-sm font-semibold text-brand-anthracite">Selected: {file.name}</p>}
+          {file && <p className="mt-4 text-sm font-semibold text-brand-anthracite">Seleccionado: {file.name}</p>}
         </div>
       </div>
 
@@ -264,11 +264,11 @@ export function IncidentAnalysisPanel() {
 
       <div className="mt-5 flex items-center gap-3">
         <Button disabled={!file} loading={analyzing} onClick={handleAnalyze}>
-          {analyzing ? "Analyzing" : "Analyze incidents"}
+          {analyzing ? "Analizando" : "Analizar incidencias"}
         </Button>
         {analyzing && (
           <span className="flex items-center gap-2 text-sm text-brand-anthracite/65">
-            <Spinner size="sm" /> Processing securely…
+            <Spinner size="sm" /> Procesando de forma segura…
           </span>
         )}
       </div>

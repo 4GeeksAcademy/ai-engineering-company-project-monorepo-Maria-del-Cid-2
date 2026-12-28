@@ -111,8 +111,8 @@ export default function BusinessAnalysisPage() {
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-5 border-b border-brand-lightgray pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">Reports</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Business Analysis</h1>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">Informes</p>
+          <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Análisis de negocio</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-brand-anthracite/70">
             Informe de rendimiento semanal por oficina y programa, calculado por el pipeline de reporting.
           </p>
@@ -129,7 +129,7 @@ export default function BusinessAnalysisPage() {
               onChange={(event) => setWeekStart(event.target.value)}
               className="min-h-11 min-w-0 flex-1 rounded-lg border border-brand-lightgray bg-brand-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-brand-orange"
             />
-            <Button type="submit" disabled={loading}>Apply</Button>
+            <Button type="submit" disabled={loading}>Aplicar</Button>
           </div>
           <p className="text-xs text-brand-anthracite/55">
             {appliedWeek ? `Semana seleccionada: ${appliedWeek}` : "Sin filtro: resultados disponibles más recientes."}
@@ -137,7 +137,7 @@ export default function BusinessAnalysisPage() {
         </form>
       </header>
 
-      <section className="mt-7 space-y-4" aria-label="Weekly business performance" aria-live="polite">
+      <section className="mt-7 space-y-4" aria-label="Rendimiento semanal del negocio" aria-live="polite">
         {loading ? (
           <div className="flex min-h-48 items-center justify-center gap-3 rounded-2xl border border-brand-lightgray bg-brand-white p-8">
             <Spinner size="sm" />
@@ -145,7 +145,7 @@ export default function BusinessAnalysisPage() {
           </div>
         ) : error ? (
           <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
-            <p className="font-bold">No se pudo cargar Business Analysis</p>
+            <p className="font-bold">No se pudo cargar el análisis de negocio</p>
             <p className="mt-1">{error}</p>
           </div>
         ) : rows.length === 0 ? (

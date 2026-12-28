@@ -32,8 +32,8 @@ const EXIT_TYPE_OPTIONS = INVENTORY_EXIT_TYPES.map((exitType) => ({
   value: exitType,
   label:
     exitType === "allocation"
-      ? "Allocation (assign to a person)"
-      : "Consumption (used up)",
+      ? "Asignación (a una persona)"
+      : "Consumo (producto utilizado)",
 }));
 
 export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanelProps) {
@@ -172,13 +172,13 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="max-w-3xl">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">
-          Nexova operations
+          Operaciones de Nexova
         </p>
         <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
-          Create outbound
+          Registrar salida
         </h1>
         <p className="mt-3 text-sm leading-6 text-brand-anthracite/70">
-          Record a stock allocation (assigned to a person) or a consumption.
+          Registra una asignación de existencias a una persona o el consumo de un producto.
         </p>
       </div>
 
@@ -191,13 +191,13 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="sm:col-span-2 lg:col-span-3">
               <Select
-                label="Product"
+                label="Producto"
                 placeholder={
                   loadingProducts
-                    ? "Loading products…"
+                    ? "Cargando productos…"
                     : productError
-                      ? "Products unavailable"
-                      : "Select a product"
+                      ? "Productos no disponibles"
+                      : "Selecciona un producto"
                 }
                 options={products.map((product) => ({
                   value: String(product.id),
@@ -220,9 +220,9 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
             </div>
             <div className="sm:col-span-2 lg:col-span-3">
               <Select
-                label="Programme"
+                label="Programa"
                 required
-                placeholder="Select a programme"
+                placeholder="Selecciona un programa"
                 options={programmes.map((programme) => ({ value: programme.programme_id, label: programme.name }))}
                 value={form.programme_id}
                 onChange={(event) => updateField("programme_id", event.target.value)}
@@ -230,7 +230,7 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
               />
             </div>
             <Input
-              label="Quantity"
+              label="Cantidad"
               required
               min={1}
               step="1"
@@ -241,7 +241,7 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
               }
             />
             <Select
-              label="Type of movement"
+              label="Tipo de movimiento"
               options={EXIT_TYPE_OPTIONS}
               value={form.exit_type}
               onChange={(event) =>
@@ -249,7 +249,7 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
               }
             />
             <Select
-              label="Office"
+              label="Sede"
               options={INVENTORY_OFFICE_OPTIONS}
               value={form.office}
               disabled
@@ -257,9 +257,9 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
             {form.exit_type === "allocation" && (
               <div className="sm:col-span-2 lg:col-span-3">
                 <Input
-                  label="Assigned to"
+                  label="Asignado a"
                   required
-                  placeholder="e.g. María García"
+                  placeholder="p. ej., María García"
                   value={form.assigned_to ?? ""}
                   onChange={(event) => updateField("assigned_to", event.target.value)}
                 />
@@ -279,9 +279,9 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
             >
               <span aria-hidden="true">📦</span>
               <span>
-                Available stock for{" "}
+                Existencias disponibles de{" "}
                 <span className="font-semibold">{selectedProduct.name}</span>:{" "}
-                <span className="font-bold">{available} unit{available === 1 ? "" : "s"}</span>
+                <span className="font-bold">{available} {available === 1 ? "unidad" : "unidades"}</span>
               </span>
             </p>
           )}
@@ -293,9 +293,9 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
             >
               <span aria-hidden="true" className="font-black">⚠</span>
               <span>
-                Only {available} unit{available === 1 ? "" : "s"} available for{" "}
-                <span className="font-semibold">{selectedProduct?.name}</span>. Reduce the
-                quantity to proceed.
+                Solo hay {available} {available === 1 ? "unidad" : "unidades"} disponibles de{" "}
+                <span className="font-semibold">{selectedProduct?.name}</span>. Reduce la
+                cantidad para continuar.
               </span>
             </p>
           )}
@@ -318,13 +318,12 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
                 ✓
               </span>
               <div>
-                <p className="font-bold">Outbound order #{created.id} created successfully.</p>
+                <p className="font-bold">Salida de inventario n.º {created.id} registrada correctamente.</p>
                 <p className="mt-0.5 text-green-700">
-                  {created.quantity} unit{created.quantity === 1 ? "" : "s"} of{" "}
-                  {created.productName} removed from stock
+                  Se han retirado {created.quantity} {created.quantity === 1 ? "unidad" : "unidades"} de {created.productName} de las existencias
                   {created.exitType === "allocation"
-                    ? " and allocated."
-                    : " (consumed)."}
+                    ? " y asignado el producto."
+                    : " (consumido)."}
                 </p>
               </div>
             </div>
@@ -336,18 +335,18 @@ export function OutboundFormPanel({ initialProductId = null }: OutboundFormPanel
               loading={saving}
               disabled={!canSubmit}
             >
-              Create outbound
+              Registrar salida
             </Button>
             <Link
               href="/inventory/products"
               className="inline-flex items-center justify-center gap-2 rounded-full border border-brand-lightgray bg-brand-white px-5 py-2.5 text-sm font-semibold text-brand-anthracite transition-colors hover:bg-brand-lightgray/50"
             >
-              Back to current stock
+              Volver a las existencias actuales
             </Link>
           </div>
           {loadingProducts && (
             <div className="mt-4 flex items-center gap-2 text-sm text-brand-anthracite/65">
-              <Spinner size="sm" /> Loading products…
+              <Spinner size="sm" /> Cargando productos…
             </div>
           )}
         </form>

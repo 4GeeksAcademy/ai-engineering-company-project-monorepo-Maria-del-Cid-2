@@ -17,8 +17,8 @@ const ORDER_TYPE_CLASSES: Record<
   InventoryOrder["type"],
   { badge: string; label: string }
 > = {
-  entry: { badge: "bg-green-100 text-green-800", label: "Inbound" },
-  exit: { badge: "bg-orange-100 text-orange-800", label: "Outbound" },
+  entry: { badge: "bg-green-100 text-green-800", label: "Entrada" },
+  exit: { badge: "bg-orange-100 text-orange-800", label: "Salida" },
 };
 
 /** Abbreviate a creator UUID for display, e.g. `a1b2c3d4…`. */
@@ -29,7 +29,7 @@ function shortUuid(uuid: string): string {
 function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString("es-ES", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -42,11 +42,11 @@ function EntryDetail({ order }: { order: InventoryEntryOrder }) {
   return (
     <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand-anthracite/65">
       <div>
-        <dt className="inline font-semibold">Supplier:</dt>{" "}
+        <dt className="inline font-semibold">Proveedor:</dt>{" "}
         <dd className="inline">{order.supplier}</dd>
       </div>
       <div>
-        <dt className="inline font-semibold">Office:</dt>{" "}
+        <dt className="inline font-semibold">Sede:</dt>{" "}
         <dd className="inline">{order.office}</dd>
       </div>
     </dl>
@@ -57,16 +57,16 @@ function ExitDetail({ order }: { order: InventoryExitOrder }) {
   return (
     <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand-anthracite/65">
       <div>
-        <dt className="inline font-semibold">Type:</dt>{" "}
+        <dt className="inline font-semibold">Tipo:</dt>{" "}
         <dd className="inline">{INVENTORY_EXIT_TYPE_LABELS[order.exit_type]}</dd>
       </div>
       <div>
-        <dt className="inline font-semibold">Office:</dt>{" "}
+        <dt className="inline font-semibold">Sede:</dt>{" "}
         <dd className="inline">{order.office}</dd>
       </div>
       {order.assigned_to ? (
         <div>
-          <dt className="inline font-semibold">Assigned to:</dt>{" "}
+          <dt className="inline font-semibold">Asignado a:</dt>{" "}
           <dd className="inline">{order.assigned_to}</dd>
         </div>
       ) : null}
@@ -91,14 +91,14 @@ function OrderRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={typeInfo.badge}>{typeInfo.label}</Badge>
-            <h3 className="text-lg font-black">{productName ?? `Product #${order.asset_id}`}</h3>
+            <h3 className="text-lg font-black">{productName ?? `Producto n.º ${order.asset_id}`}</h3>
           </div>
           <p className="mt-1 text-sm text-brand-anthracite/65">
             <span className="font-mono text-xs">#{order.id}</span>
             <span className="mx-1.5">·</span>
-            {order.quantity} unit{order.quantity === 1 ? "" : "s"}
+            {order.quantity} {order.quantity === 1 ? "unidad" : "unidades"}
           </p>
-          <p className="mt-1 text-sm text-brand-anthracite/65">Programme: {programmeName}</p>
+          <p className="mt-1 text-sm text-brand-anthracite/65">Programa: {programmeName}</p>
           {order.type === "entry" ? (
             <EntryDetail order={order} />
           ) : (
@@ -108,9 +108,9 @@ function OrderRow({
         <div className="shrink-0 text-left sm:text-right">
           <p className="text-sm font-semibold text-brand-anthracite">
             <span className="mr-1.5 text-xs font-bold uppercase tracking-wide text-brand-anthracite/65">
-              Created by
+              Creado por
             </span>
-            <span className="font-mono" title={`User ${order.user_uuid}`}>
+            <span className="font-mono" title={`Usuario ${order.user_uuid}`}>
               {shortUuid(order.user_uuid)}
             </span>
           </p>
@@ -161,21 +161,19 @@ export function OrdersHistoryPanel() {
   const programmeNames = useMemo(() => new Map(programmes.map((programme) => [programme.programme_id, programme.name])), [programmes]);
 
   const emptyLabel =
-    "No inbound or outbound movements have been recorded yet.";
+    "Todavía no se han registrado movimientos de entrada o salida.";
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="max-w-3xl">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">
-          Nexova operations
+          Operaciones de Nexova
         </p>
         <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
-          Order History
+          Historial de pedidos
         </h1>
         <p className="mt-3 text-sm leading-6 text-brand-anthracite/70">
-          Every inbound and outbound movement that has been recorded, newest
-          first. Product names come from the current catalog; the creator is
-          shown as an abbreviated user identifier (hover for the full one).
+          Todos los movimientos de entrada y salida registrados, ordenados del más reciente al más antiguo. Los nombres de los productos proceden del catálogo actual; la persona que los registró se muestra mediante un identificador abreviado (pasa el cursor para verlo completo).
         </p>
       </div>
 
@@ -183,10 +181,10 @@ export function OrdersHistoryPanel() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-orange-dark">
-              Movements
+              Movimientos
             </p>
             <h2 className="mt-1 text-xl font-black">
-              {orders.length} order{orders.length === 1 ? "" : "s"} recorded
+              {orders.length} {orders.length === 1 ? "pedido registrado" : "pedidos registrados"}
             </h2>
           </div>
           {loading && <Spinner size="sm" />}
