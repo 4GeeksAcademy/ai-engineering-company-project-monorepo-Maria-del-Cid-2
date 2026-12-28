@@ -21,14 +21,14 @@ export interface AccountNavigationLink {
 }
 
 const unauthenticatedLinks: AccountNavigationLink[] = [
-  { label: "Login", href: "/login" },
-  { label: "Create Account", href: "/register" },
-  { label: "Reset Password", href: "/forgot-password" },
+  { label: "Iniciar sesión", href: "/login" },
+  { label: "Crear cuenta", href: "/register" },
+  { label: "Restablecer contraseña", href: "/forgot-password" },
 ];
 
 const authenticatedLinks: AccountNavigationLink[] = [
-  { label: "My Profile", href: "/account/profile" },
-  { label: "Change Password", href: "/account/change-password" },
+  { label: "Mi perfil", href: "/account/profile" },
+  { label: "Cambiar contraseña", href: "/account/change-password" },
 ];
 
 export function shouldShowLogout(status: SessionStatus): boolean {

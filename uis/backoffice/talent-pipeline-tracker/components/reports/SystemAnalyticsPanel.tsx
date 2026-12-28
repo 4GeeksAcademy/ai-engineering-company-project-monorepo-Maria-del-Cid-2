@@ -69,7 +69,7 @@ function BarChart({
         {title}
       </h3>
       {data.length === 0 ? (
-        <p className="mt-4 text-sm text-brand-anthracite/50">No data yet.</p>
+        <p className="mt-4 text-sm text-brand-anthracite/50">Todavía no hay datos.</p>
       ) : (
         <div className="mt-4 space-y-3">
           {data.map((d) => (
@@ -109,7 +109,7 @@ function DataTable({
         {title}
       </h3>
       {rows.length === 0 ? (
-        <p className="mt-4 text-sm text-brand-anthracite/50">No data yet.</p>
+        <p className="mt-4 text-sm text-brand-anthracite/50">Todavía no hay datos.</p>
       ) : (
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-full text-left text-sm">
@@ -173,7 +173,7 @@ export function SystemAnalyticsPanel() {
       if (requestError instanceof TelemetryReportError) {
         setError(requestError.message);
       } else {
-        setError("Unable to load the telemetry report.");
+        setError("No se ha podido cargar el informe de telemetría.");
       }
     } finally {
       setLoading(false);
@@ -189,7 +189,7 @@ export function SystemAnalyticsPanel() {
       <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-24">
         <Spinner className="h-8 w-8" />
         <span className="ml-3 text-sm text-brand-anthracite/60">
-          Loading analytics…
+          Cargando analítica…
         </span>
       </div>
     );
@@ -209,7 +209,7 @@ export function SystemAnalyticsPanel() {
           onClick={() => void load()}
           className="mt-4 rounded-lg bg-brand-orange px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-orange-dark"
         >
-          Retry
+          Reintentar
         </button>
       </div>
     );
@@ -219,10 +219,9 @@ export function SystemAnalyticsPanel() {
     return (
       <div className="mx-auto max-w-7xl px-4 py-12">
         <div className="rounded-2xl border border-brand-lightgray bg-brand-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-black tracking-tight">System Analytics</h1>
+          <h1 className="text-xl font-black tracking-tight">Analítica del sistema</h1>
           <p className="mt-3 text-brand-anthracite/70">
-            No telemetry events recorded yet. Events will appear here as users
-            interact with the application.
+            Todavía no se han registrado eventos de telemetría. Aparecerán aquí cuando las personas usuarias interactúen con la aplicación.
           </p>
         </div>
       </div>
@@ -297,8 +296,8 @@ export function SystemAnalyticsPanel() {
             System Analytics
           </h1>
           <p className="mt-1 text-sm text-brand-anthracite/60">
-            {period.days} day period ending {new Date(period.end).toLocaleDateString()} ·{" "}
-            {totalLoginAttempts + totalApiRequests + totalFormFailures + totalSectionViews} events
+            Periodo de {period.days} días, finalizado el {new Date(period.end).toLocaleDateString("es-ES")} ·{" "}
+            {totalLoginAttempts + totalApiRequests + totalFormFailures + totalSectionViews} eventos
           </p>
         </div>
         <button
@@ -306,45 +305,45 @@ export function SystemAnalyticsPanel() {
           onClick={() => void load()}
           className="rounded-lg border border-brand-lightgray bg-brand-white px-4 py-2 text-sm font-semibold text-brand-anthracite transition-colors hover:bg-brand-lightgray/40"
         >
-          Refresh
+          Actualizar
         </button>
       </header>
 
       {/* Summary metric cards */}
       <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <MetricCard label="Period" value={`${period.days}d`} subtitle={`${period.start.slice(0, 10)} → ${period.end.slice(0, 10)}`} />
-        <MetricCard label="Login success" value={overallLoginSuccessPct !== null ? `${overallLoginSuccessPct.toFixed(1)}%` : "—"} tone={overallLoginSuccessPct !== null && overallLoginSuccessPct < 90 ? "warn" : "good"} />
-        <MetricCard label="API error rate" value={overallApiErrorPct !== null ? `${overallApiErrorPct.toFixed(1)}%` : "—"} tone={overallApiErrorPct !== null && overallApiErrorPct > 5 ? "warn" : "good"} />
-        <MetricCard label="Form opens" value={totalFormOpens} />
-        <MetricCard label="Section views" value={totalSectionViews} />
+        <MetricCard label="Periodo" value={`${period.days} días`} subtitle={`${period.start.slice(0, 10)} → ${period.end.slice(0, 10)}`} />
+        <MetricCard label="Inicios de sesión correctos" value={overallLoginSuccessPct !== null ? `${overallLoginSuccessPct.toFixed(1)}%` : "—"} tone={overallLoginSuccessPct !== null && overallLoginSuccessPct < 90 ? "warn" : "good"} />
+        <MetricCard label="Tasa de errores de API" value={overallApiErrorPct !== null ? `${overallApiErrorPct.toFixed(1)}%` : "—"} tone={overallApiErrorPct !== null && overallApiErrorPct > 5 ? "warn" : "good"} />
+        <MetricCard label="Aperturas de formularios" value={totalFormOpens} />
+        <MetricCard label="Vistas de secciones" value={totalSectionViews} />
       </div>
 
       {/* Authentication & API health */}
-      <SectionHeading>Authentication &amp; API health</SectionHeading>
+      <SectionHeading>Autenticación y estado de la API</SectionHeading>
       <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricCard
-          label="Successful logins"
+          label="Inicios de sesión correctos"
           value={totalLoginSucceeded}
-          subtitle="succeeded"
+          subtitle="correctos"
           tone="good"
         />
-        <MetricCard label="Failed logins" value={totalLoginFailed} tone="warn" />
+        <MetricCard label="Inicios de sesión fallidos" value={totalLoginFailed} tone="warn" />
         <MetricCard
-          label="Login success rate"
+          label="Tasa de éxito de inicio de sesión"
           value={overallLoginSuccessPct !== null ? `${overallLoginSuccessPct.toFixed(1)}%` : "—"}
-          subtitle={`${totalLoginAttempts} total attempts`}
+          subtitle={`${totalLoginAttempts} intentos en total`}
         />
         <MetricCard
-          label="API error rate"
+          label="Tasa de errores de API"
           value={overallApiErrorPct !== null ? `${overallApiErrorPct.toFixed(1)}%` : "—"}
-          subtitle={`${totalApiErrors} of ${totalApiRequests} requests`}
+          subtitle={`${totalApiErrors} de ${totalApiRequests} solicitudes`}
           tone={overallApiErrorPct !== null && overallApiErrorPct > 5 ? "warn" : "good"}
         />
       </div>
       <div className="mt-4 max-h-[26rem] overflow-y-auto rounded-2xl border border-brand-lightgray bg-brand-white shadow-sm">
         <DataTable
-          title="API latency by endpoint (ms)"
-          headers={["Endpoint", "Count", "Mean", "p50", "p95", "p99"]}
+          title="Latencia de la API por endpoint (ms)"
+          headers={["Endpoint", "Recuento", "Media", "p50", "p95", "p99"]}
           rows={endpointRows}
         />
       </div>
@@ -352,29 +351,29 @@ export function SystemAnalyticsPanel() {
       {/* Event distribution */}
       {eventTypeBars.length > 0 && (
         <>
-          <SectionHeading>Event distribution</SectionHeading>
+          <SectionHeading>Distribución de eventos</SectionHeading>
           <div className="mt-4 grid gap-6 lg:grid-cols-2">
-            <BarChart title="Events by type" data={eventTypeBars} />
-            <BarChart title="Section views" data={a5Sections} formatValue={(v) => `${v}`} color="bg-brand-anthracite" />
+            <BarChart title="Eventos por tipo" data={eventTypeBars} />
+            <BarChart title="Vistas de secciones" data={a5Sections} formatValue={(v) => `${v}`} color="bg-brand-anthracite" />
           </div>
         </>
       )}
 
       {/* Forms */}
-      <SectionHeading>Forms</SectionHeading>
+      <SectionHeading>Formularios</SectionHeading>
       <div className="mt-4 grid gap-6 lg:grid-cols-3">
-        <MetricCard label="Form validation failures" value={totalFormFailures} subtitle={`${totalFormOpens} form opens`} />
-        <BarChart title="Failures by form" data={a4Forms} />
+        <MetricCard label="Errores de validación de formularios" value={totalFormFailures} subtitle={`${totalFormOpens} aperturas de formularios`} />
+        <BarChart title="Errores por formulario" data={a4Forms} />
       </div>
 
       {/* Login success by day table */}
       {a1Data.length > 0 && (
         <>
-          <SectionHeading>Login success by day</SectionHeading>
+          <SectionHeading>Inicios de sesión correctos por día</SectionHeading>
           <div className="mt-4">
             <DataTable
-              title="Daily login rate"
-              headers={["Date", "Succeeded", "Failed", "Total", "Success rate"]}
+              title="Tasa diaria de inicio de sesión"
+              headers={["Fecha", "Correctos", "Fallidos", "Total", "Tasa de éxito"]}
               rows={a1Data.map((r) => [
                 r.dimension_value,
                 r.login_succeeded,
@@ -390,11 +389,11 @@ export function SystemAnalyticsPanel() {
       {/* API error rate by endpoint table */}
       {a2Data.length > 0 && (
         <>
-          <SectionHeading>API error rate by endpoint</SectionHeading>
+          <SectionHeading>Tasa de errores de API por endpoint</SectionHeading>
           <div className="mt-4">
             <DataTable
-              title="Errors by endpoint"
-              headers={["Endpoint", "Requests", "Errors", "Error rate"]}
+              title="Errores por endpoint"
+              headers={["Endpoint", "Solicitudes", "Errores", "Tasa de errores"]}
               rows={a2Data.map((r) => [
                 r.dimension_value,
                 r.total_requests,
@@ -407,8 +406,7 @@ export function SystemAnalyticsPanel() {
       )}
 
       <p className="mt-8 text-xs text-brand-anthracite/50">
-        Metrics A1–A5 computed from instrumented frontend telemetry events.
-        Each metric is grouped by dimension and fully serializable to JSON.
+        Métricas A1–A5 calculadas a partir de eventos de telemetría instrumentados en el frontend. Cada métrica se agrupa por dimensión y puede serializarse íntegramente en JSON.
       </p>
     </div>
   );
