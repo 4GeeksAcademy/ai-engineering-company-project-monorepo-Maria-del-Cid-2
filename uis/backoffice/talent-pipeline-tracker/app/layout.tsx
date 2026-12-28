@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   title: "Nexova — Talent Pipeline Tracker",
   description:
     "Gestión de candidaturas para procesos de selección de Nexova",
+  robots: {
+    index: false,
+    follow: false,
+    noarchive: true,
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

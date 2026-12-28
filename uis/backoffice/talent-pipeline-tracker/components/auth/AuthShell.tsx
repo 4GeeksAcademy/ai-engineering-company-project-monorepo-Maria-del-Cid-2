@@ -13,12 +13,12 @@ import {
   requiresAuthentication,
 } from "@/lib/auth-navigation";
 
-type DropdownName = "incidents" | "inventory" | "reports" | "account";
+type DropdownName = "candidates" | "operations" | "support" | "management" | "reports" | "account";
 
 const baseLinkClass =
-  "text-sm font-semibold uppercase tracking-[0.12em] text-brand-anthracite/75 transition-colors hover:text-brand-anthracite focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-orange";
+  "text-sm font-semibold uppercase tracking-[0.12em] text-brand-anthracite/75 transition-colors hover:text-brand-orange-dark focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-orange";
 const menuLinkClass =
-  "block rounded-md px-3 py-2 text-sm font-semibold text-brand-anthracite/80 transition-colors hover:bg-brand-lightgray/50 hover:text-brand-anthracite focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-orange";
+  "block rounded-md px-3 py-2 text-sm font-semibold text-brand-anthracite/80 transition-colors hover:bg-brand-lightgray/50 hover:text-brand-orange-dark focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-orange";
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -147,10 +147,10 @@ export function AuthShell({ children }: { children: ReactNode }) {
     return (
       <>
         <NavigationLink href="/incidents" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          Incident Analysis
+          Análisis de incidencias
         </NavigationLink>
         <NavigationLink href="/incidents/manager" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          Incident Manager
+          Gestión de incidencias
         </NavigationLink>
       </>
     );
@@ -160,19 +160,19 @@ export function AuthShell({ children }: { children: ReactNode }) {
     return (
       <>
         <NavigationLink href="/inventory/products" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          Current Stock
+          Existencias actuales
         </NavigationLink>
         <NavigationLink href="/inventory/programmes" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          Programmes
+          Programas
         </NavigationLink>
         <NavigationLink href="/inventory/orders/inbound" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          Inbounds
+          Entradas
         </NavigationLink>
         <NavigationLink href="/inventory/orders/outbound" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          Outbounds
+          Salidas
         </NavigationLink>
         <NavigationLink href="/inventory/orders" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          All Orders
+          Historial de pedidos
         </NavigationLink>
       </>
     );
@@ -182,10 +182,10 @@ export function AuthShell({ children }: { children: ReactNode }) {
     return (
       <>
         <NavigationLink href="/reports/system-analytics" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          System Analytics
+          Analítica del sistema
         </NavigationLink>
         <NavigationLink href="/reports/business-analysis" onSelect={closeNavigation} className={menuLinkClass} role={menuItems ? "menuitem" : undefined}>
-          Business Analysis
+          Análisis de negocio
         </NavigationLink>
       </>
     );
@@ -201,7 +201,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         ))}
         {status === "authenticated" && (
           <button type="button" role={menuItems ? "menuitem" : undefined} className={`${menuLinkClass} w-full text-left`} onClick={handleLogout}>
-            Logout
+            Cerrar sesión
           </button>
         )}
       </>
@@ -211,80 +211,84 @@ export function AuthShell({ children }: { children: ReactNode }) {
   function renderNavigation({ mobile = false }: { mobile?: boolean } = {}) {
     const wrapperClass = mobile
       ? "grid gap-1 border-t border-brand-lightgray px-4 py-4"
-      : "hidden items-center gap-1 md:flex";
+      : "hidden min-w-0 items-center justify-center gap-1 md:flex";
     return (
-      <nav ref={mobile ? undefined : navigationRef} aria-label="Main navigation" className={wrapperClass}>
-        <NavigationLink href="/" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
-          Talent Tracker
-        </NavigationLink>
+      <nav ref={mobile ? undefined : navigationRef} aria-label="Navegación principal" className={wrapperClass}>
         {mobile ? (
           <div className="border-t border-brand-lightgray/70 pt-2">
-            <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">Incidents</p>
+            <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">Candidaturas</p>
+            <NavigationLink href="/" onSelect={closeNavigation} className={menuLinkClass}>Listado de candidaturas</NavigationLink>
+          </div>
+        ) : (
+          <NavigationDropdown id="desktop-candidates-menu" label="Candidaturas" open={openDropdown === "candidates"} onToggle={() => toggleDropdown("candidates")} onSelect={closeNavigation}>
+            <NavigationLink href="/" onSelect={closeNavigation} className={menuLinkClass} role="menuitem">Listado de candidaturas</NavigationLink>
+          </NavigationDropdown>
+        )}
+        {mobile ? (
+          <div className="border-t border-brand-lightgray/70 pt-2">
+            <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">Asistencia</p>
+            <NavigationLink href="/knowledge" onSelect={closeNavigation} className={menuLinkClass}>Nexova Responde</NavigationLink>
             {renderIncidentLinks()}
           </div>
         ) : (
           <NavigationDropdown
-            id="desktop-incidents-menu"
-            label="Incidents"
-            open={openDropdown === "incidents"}
-            onToggle={() => toggleDropdown("incidents")}
+            id="desktop-support-menu"
+            label="Asistencia"
+            open={openDropdown === "support"}
+            onToggle={() => toggleDropdown("support")}
             onSelect={closeNavigation}
           >
+            <NavigationLink href="/knowledge" onSelect={closeNavigation} className={menuLinkClass} role="menuitem">Nexova Responde</NavigationLink>
             {renderIncidentLinks(true)}
           </NavigationDropdown>
         )}
         {mobile ? (
           <div className="border-t border-brand-lightgray/70 pt-2">
-            <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">Inventory</p>
+            <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">Operaciones</p>
+            <NavigationLink href="/suppliers" onSelect={closeNavigation} className={menuLinkClass}>Proveedores</NavigationLink>
             {renderInventoryLinks()}
           </div>
         ) : (
           <NavigationDropdown
-            id="desktop-inventory-menu"
-            label="Inventory"
-            open={openDropdown === "inventory"}
-            onToggle={() => toggleDropdown("inventory")}
+            id="desktop-operations-menu"
+            label="Operaciones"
+            open={openDropdown === "operations"}
+            onToggle={() => toggleDropdown("operations")}
             onSelect={closeNavigation}
           >
+            <NavigationLink href="/suppliers" onSelect={closeNavigation} className={menuLinkClass} role="menuitem">Proveedores</NavigationLink>
             {renderInventoryLinks(true)}
           </NavigationDropdown>
         )}
         {mobile ? (
           <div className="border-t border-brand-lightgray/70 pt-2">
-            <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">Reports</p>
+            <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">Solicitudes e informes</p>
+            <NavigationLink href="/rfps" onSelect={closeNavigation} className={menuLinkClass}>Solicitudes RFP</NavigationLink>
             {renderReportLinks()}
           </div>
         ) : (
           <NavigationDropdown
             id="desktop-reports-menu"
-            label="Reports"
+            label="Solicitudes e informes"
             open={openDropdown === "reports"}
             onToggle={() => toggleDropdown("reports")}
             onSelect={closeNavigation}
           >
+            <NavigationLink href="/rfps" onSelect={closeNavigation} className={menuLinkClass} role="menuitem">Solicitudes RFP</NavigationLink>
             {renderReportLinks(true)}
           </NavigationDropdown>
         )}
-        <NavigationLink href="/knowledge" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
-          Nexova Responde
-        </NavigationLink>
-        <NavigationLink href="/suppliers" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
-          Suppliers
-        </NavigationLink>
-        <NavigationLink href="/rfps" onSelect={closeNavigation} className={mobile ? menuLinkClass : baseLinkClass}>
-          RFPs
-        </NavigationLink>
         {mobile ? (
           <div className="border-t border-brand-lightgray/70 pt-2">
             <p className="px-3 py-2 text-xs font-bold uppercase tracking-[0.14em] text-brand-anthracite/65">
-              {status === "authenticated" ? "Profile" : "Account"}
+              {status === "authenticated" ? "Mi cuenta" : "Cuenta"}
             </p>
             {renderAccountLinks()}
           </div>
         ) : (
           <NavigationDropdown
             id="desktop-account-menu"
-            label={status === "authenticated" ? "Profile" : "Account"}
+            label={status === "authenticated" ? "Mi cuenta" : "Cuenta"}
             open={openDropdown === "account"}
             onToggle={() => toggleDropdown("account")}
             onSelect={closeNavigation}
@@ -301,20 +305,20 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <LayoutTelemetryProvider />
       <header className="sticky top-0 z-50 w-full border-b border-brand-lightgray bg-brand-white/95 backdrop-blur">
         <div ref={navigationRef} className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex min-h-16 items-center gap-3">
-          <Link href="/" className="shrink-0 text-lg font-black tracking-tight text-brand-anthracite">
+          <div className="grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <Link href="/" className="justify-self-start text-lg font-black tracking-tight text-brand-anthracite">
             Nexova
           </Link>
           {renderNavigation()}
           <button
             type="button"
-            className="ml-auto inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-brand-lightgray text-brand-anthracite hover:bg-brand-lightgray/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange md:hidden"
-            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            className="col-start-3 inline-flex min-h-10 min-w-10 items-center justify-self-end rounded-md border border-brand-lightgray text-brand-anthracite hover:bg-brand-lightgray/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange md:hidden"
+            aria-label={mobileOpen ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-navigation"
             onClick={() => setMobileOpen((current) => !current)}
           >
-            <span className="sr-only">{mobileOpen ? "Close menu" : "Open menu"}</span>
+            <span className="sr-only">{mobileOpen ? "Cerrar menú" : "Abrir menú"}</span>
             <span aria-hidden="true" className="text-xl leading-none">{mobileOpen ? "×" : "☰"}</span>
           </button>
           </div>
