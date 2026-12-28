@@ -96,7 +96,13 @@ async def create_ticket(file: UploadFile = File(...), current_user: User = Depen
             raise HTTPException(400, "El archivo está vacío")
         ticket = Ticket(id=ticket_id, created_by=str(current_user.id))
         metadata = RFPMetadata(ticket_id=ticket_id, filename=Path(file.filename).name, storage_path=str(destination.resolve()), content_type="application/pdf", size_bytes=size)
-        session.add(ticket); session.add(metadata); session.commit()
+        # Persist the parent row first: rfp_metadata.ticket_id has a FK to
+        # rfp_tickets.id, and these models intentionally have no ORM relation
+        # that would otherwise order their INSERT statements.
+        session.add(ticket)
+        session.flush()
+        session.add(metadata)
+        session.commit()
         try:
             intake_rfp_task.apply_async(args=[ticket_id])
         except Exception as exc:

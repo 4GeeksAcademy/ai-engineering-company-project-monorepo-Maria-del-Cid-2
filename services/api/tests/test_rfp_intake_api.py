@@ -70,6 +70,24 @@ def test_upload_creates_ticket_and_persists_pdf_without_exposing_path(rfp_client
     assert "storage_path" not in detail.text
 
 
+def test_upload_persists_parent_ticket_before_metadata(rfp_client):
+    client, _ = rfp_client
+    response = client.post(
+        "/api/rfp/tickets",
+        files={"file": ("ordered.pdf", b"%PDF-1.7\\ncontent", "application/pdf")},
+    )
+
+    assert response.status_code == 202
+    ticket_id = response.json()["id"]
+    session_dependency = app.dependency_overrides[get_rfp_session]()
+    session = next(session_dependency)
+    try:
+        assert session.get(Ticket, ticket_id) is not None
+        assert session.get(RFPMetadata, ticket_id) is not None
+    finally:
+        session_dependency.close()
+
+
 def test_upload_rejects_non_pdf_and_empty_file(rfp_client):
     client, raw_dir = rfp_client
     wrong_extension = client.post(
